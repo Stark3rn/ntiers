@@ -1,0 +1,7 @@
+releases:
+  - name: stepca
+    namespace: security
+    createNamespace: true
+    chart: ../../../charts/stepca
+    values:
+      - ../../../values/security/stepca/values.yaml

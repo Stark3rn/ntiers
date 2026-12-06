@@ -1,0 +1,21 @@
+service:
+  clusterIP: 10.43.17.26   # wzh.riz-goler.fr
+
+filebeat:
+  logstashHost: log.riz-goler.fr:5044
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+persistence:
+  size: 20Gi
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    memory: 2Gi

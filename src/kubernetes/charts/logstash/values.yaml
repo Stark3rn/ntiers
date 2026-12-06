@@ -1,0 +1,25 @@
+image:
+  repository: docker.elastic.co/logstash/logstash
+  tag: "8.15.3"
+  pullPolicy: IfNotPresent
+
+javaOpts: "-Xms512m -Xmx512m"
+
+elasticsearch:
+  url: http://elastic.riz-goler.fr:9200
+  # Secret créé par le chart elasticsearch (même namespace).
+  credentialsSecret: elastic-credentials
+  user: logstash_internal
+
+# initContainer : crée (idempotent) le rôle logstash_writer et l'utilisateur
+# logstash_internal dans Elasticsearch avant le démarrage de Logstash.
+setup:
+  image: curlimages/curl:8.10.1
+
+service:
+  clusterIP: ""
+
+# Pipeline (input/filter/output). L'output Elasticsearch est fixe (cf. configmap).
+pipeline: ""
+
+resources: {}

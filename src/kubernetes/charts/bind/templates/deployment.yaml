@@ -38,12 +38,18 @@ spec:
               protocol: UDP
               {{- if .Values.hostPort.enabled }}
               hostPort: 53
+              {{- with .Values.hostPort.hostIP }}
+              hostIP: {{ . }}
+              {{- end }}
               {{- end }}
             - name: dns-tcp
               containerPort: 53
               protocol: TCP
               {{- if .Values.hostPort.enabled }}
               hostPort: 53
+              {{- with .Values.hostPort.hostIP }}
+              hostIP: {{ . }}
+              {{- end }}
               {{- end }}
           readinessProbe:
             tcpSocket:

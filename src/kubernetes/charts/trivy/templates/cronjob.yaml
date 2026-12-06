@@ -1,0 +1,74 @@
+{{- if .Values.scan.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "trivy.fullname" . }}-images
+  labels:
+    {{- include "trivy.labels" . | nindent 4 }}
+data:
+  images.txt: |
+    {{- range .Values.scan.images }}
+    {{ . }}
+    {{- end }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "trivy.fullname" . }}-scan
+  labels:
+    {{- include "trivy.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.scan.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          volumes:
+            - name: images
+              configMap:
+                name: {{ include "trivy.fullname" . }}-images
+            - name: out
+              emptyDir: {}
+          initContainers:
+            # Scan côté client (téléchargement des couches), analyse côté serveur.
+            - name: scan
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  while read -r img; do
+                    case "$img" in ''|'#'*) continue;; esac
+                    name=$(echo "$img" | tr '/:@' '___')
+                    echo "Scan $img"
+                    trivy image --server {{ .Values.scan.serverUrl }} \
+                      --scanners vuln --format json --quiet "$img" > "/out/$name.json" \
+                      || { echo "ECHEC $img"; rm -f "/out/$name.json"; }
+                  done < /config/images.txt
+              env:
+                - { name: TRIVY_CACHE_DIR, value: /tmp/trivy }
+                - name: TRIVY_TOKEN
+                  valueFrom:
+                    secretKeyRef: { name: {{ .Values.token.secretName }}, key: TRIVY_TOKEN }
+              volumeMounts:
+                - { name: images, mountPath: /config }
+                - { name: out, mountPath: /out }
+          containers:
+            - name: ship
+              image: {{ .Values.scan.shipImage }}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  for f in /out/*.json; do
+                    [ -s "$f" ] || continue
+                    echo "Envoi $f"
+                    curl -sf -X POST -H 'Content-Type: application/json' \
+                      --data-binary @"$f" {{ .Values.scan.logstashUrl }} || echo "ECHEC envoi $f"
+                  done
+              volumeMounts:
+                - { name: out, mountPath: /out }
+{{- end }}

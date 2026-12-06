@@ -1,0 +1,33 @@
+service:
+  clusterIP: 10.43.6.93   # trivy.riz-goler.fr
+  port: 4954
+
+persistence:
+  size: 5Gi
+
+scan:
+  enabled: true
+  schedule: "0 3 * * *"   # chaque nuit à 03:00
+  serverUrl: http://trivy.riz-goler.fr:4954
+  logstashUrl: http://log.riz-goler.fr:8080
+  # Images réellement déployées dans le cluster (à tenir à jour avec les values).
+  images:
+    - internetsystemsconsortium/bind9:9.20
+    - httpd:2.4-alpine
+    - busybox:1.37
+    - itsthenetwork/nfs-server-alpine:latest
+    - nginx:1.29-alpine
+    - ghcr.io/stark3rn/ntiers/php-fpm:latest
+    - docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    - docker.elastic.co/logstash/logstash:8.15.3
+    - docker.elastic.co/kibana/kibana:8.15.3
+    - docker.elastic.co/beats/filebeat:8.15.3
+    - wazuh/wazuh-manager:4.9.2
+    - smallstep/step-ca:0.28.1
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi

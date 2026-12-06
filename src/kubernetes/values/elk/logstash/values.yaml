@@ -1,0 +1,50 @@
+javaOpts: "-Xms512m -Xmx512m"
+
+elasticsearch:
+  url: http://elastic.riz-goler.fr:9200
+  credentialsSecret: elastic-credentials   # créé par le release elasticsearch
+
+service:
+  clusterIP: 10.43.216.135   # log.riz-goler.fr
+
+# Entrées et routage vers l'index riz-<target>-AAAA.MM.JJ (output fixé par le chart).
+pipeline: |
+  input {
+    # Filebeat (machines, sidecar de Wazuh)
+    beats {
+      port => 5044
+    }
+    # Syslog (rsyslog), TCP + UDP
+    syslog {
+      port => 5514
+      tags => ["syslog"]
+    }
+    # Rapports Trivy (CronJob trivy-scan)
+    http {
+      port => 8080
+      codec => json
+      tags => ["trivy"]
+    }
+  }
+
+  filter {
+    mutate { add_field => { "[@metadata][target]" => "beats" } }
+
+    if "wazuh" in [tags] {
+      mutate { replace => { "[@metadata][target]" => "wazuh" } }
+    } else if "syslog" in [tags] {
+      mutate { replace => { "[@metadata][target]" => "syslog" } }
+    } else if "trivy" in [tags] {
+      mutate { replace => { "[@metadata][target]" => "trivy" } }
+      if [Results] {
+        split { field => "Results" }
+      }
+    }
+  }
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 1Gi
+  limits:
+    memory: 1Gi

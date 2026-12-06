@@ -1,0 +1,26 @@
+image:
+  repository: smallstep/step-ca
+  tag: "0.28.1"
+  pullPolicy: IfNotPresent
+
+# Mot de passe des clés de la CA. Généré au 1er install, jamais régénéré.
+# À SAUVEGARDER avec le PVC : sans lui, la clé racine est inutilisable.
+credentials:
+  secretName: stepca-secrets
+
+# Initialisation automatique au 1er démarrage (volume vide).
+init:
+  name: "Riz Goler CA"
+  dnsNames: [localhost]
+  provisionerName: admin
+  acme: true
+
+service:
+  clusterIP: ""
+  port: 9000
+
+persistence:
+  size: 1Gi
+  storageClass: ""
+
+resources: {}

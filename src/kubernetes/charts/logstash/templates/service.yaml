@@ -1,0 +1,19 @@
+# ClusterIP figée : log.riz-goler.fr (Filebeat de Wazuh, CronJob Trivy, syslog).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "logstash.fullname" . }}
+  labels:
+    {{- include "logstash.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  {{- if .Values.service.clusterIP }}
+  clusterIP: {{ .Values.service.clusterIP }}
+  {{- end }}
+  ports:
+    - { name: beats, port: 5044, targetPort: beats }
+    - { name: syslog-tcp, port: 5514, protocol: TCP, targetPort: syslog-tcp }
+    - { name: syslog-udp, port: 5514, protocol: UDP, targetPort: syslog-udp }
+    - { name: http, port: 8080, targetPort: http }
+  selector:
+    {{- include "logstash.selectorLabels" . | nindent 4 }}

@@ -1,0 +1,7 @@
+releases:
+  - name: wazuh
+    namespace: security
+    createNamespace: true
+    chart: ../../../charts/wazuh
+    values:
+      - ../../../values/security/wazuh/values.yaml

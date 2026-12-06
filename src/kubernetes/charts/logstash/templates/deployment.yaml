@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "logstash.fullname" . }}
+  labels:
+    {{- include "logstash.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "logstash.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "logstash.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      initContainers:
+        - name: es-setup
+          image: {{ .Values.setup.image }}
+          env:
+            - { name: ES, value: {{ .Values.elasticsearch.url | quote }} }
+            - { name: LOGSTASH_USER, value: {{ .Values.elasticsearch.user | quote }} }
+            - name: ELASTIC_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.elasticsearch.credentialsSecret }}, key: ELASTIC_PASSWORD }
+            - name: LOGSTASH_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.elasticsearch.credentialsSecret }}, key: LOGSTASH_PASSWORD }
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              AUTH="elastic:${ELASTIC_PASSWORD}"
+              H='Content-Type: application/json'
+              echo "Attente d'Elasticsearch ($ES)..."
+              until curl -sf -u "$AUTH" "$ES/_cluster/health?wait_for_status=yellow&timeout=5s" >/dev/null; do sleep 5; done
+              echo "Rôle logstash_writer"
+              curl -sf -u "$AUTH" -X PUT -H "$H" "$ES/_security/role/logstash_writer" \
+                -d '{"cluster":["monitor","manage_index_templates"],"indices":[{"names":["riz-*"],"privileges":["write","create","create_index","auto_configure"]}]}'
+              echo; echo "Utilisateur $LOGSTASH_USER"
+              curl -sf -u "$AUTH" -X PUT -H "$H" "$ES/_security/user/$LOGSTASH_USER" \
+                -d "{\"password\":\"${LOGSTASH_PASSWORD}\",\"roles\":[\"logstash_writer\"]}"
+              echo; echo OK
+      containers:
+        - name: logstash
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - { name: beats, containerPort: 5044 }
+            - { name: syslog-tcp, containerPort: 5514, protocol: TCP }
+            - { name: syslog-udp, containerPort: 5514, protocol: UDP }
+            - { name: http, containerPort: 8080 }
+            - { name: api, containerPort: 9600 }
+          env:
+            - { name: LS_JAVA_OPTS, value: {{ .Values.javaOpts | quote }} }
+            - { name: LOGSTASH_USER, value: {{ .Values.elasticsearch.user | quote }} }
+            - name: LOGSTASH_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.elasticsearch.credentialsSecret }}, key: LOGSTASH_PASSWORD }
+          readinessProbe:
+            httpGet:
+              path: /
+              port: api
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /usr/share/logstash/config/logstash.yml
+              subPath: logstash.yml
+            - name: config
+              mountPath: /usr/share/logstash/pipeline/logstash.conf
+              subPath: logstash.conf
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "logstash.fullname" . }}-config

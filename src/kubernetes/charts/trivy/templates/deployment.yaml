@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "trivy.fullname" . }}
+  labels:
+    {{- include "trivy.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # Volume RWO : l'ancien pod doit libérer le cache avant que le nouveau démarre.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "trivy.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "trivy.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: trivy
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["server", "--listen", "0.0.0.0:4954"]
+          ports:
+            - { name: http, containerPort: 4954 }
+          env:
+            - { name: TRIVY_CACHE_DIR, value: /cache }
+            - name: TRIVY_TOKEN
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.token.secretName }}, key: TRIVY_TOKEN }
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: cache
+              mountPath: /cache
+      volumes:
+        - name: cache
+          persistentVolumeClaim:
+            claimName: {{ include "trivy.fullname" . }}-cache

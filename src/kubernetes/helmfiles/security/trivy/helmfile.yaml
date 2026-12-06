@@ -1,0 +1,7 @@
+releases:
+  - name: trivy
+    namespace: security
+    createNamespace: true
+    chart: ../../../charts/trivy
+    values:
+      - ../../../values/security/trivy/values.yaml

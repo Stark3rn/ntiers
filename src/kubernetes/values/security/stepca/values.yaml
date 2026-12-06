@@ -1,0 +1,24 @@
+init:
+  name: "Riz Goler CA"
+  # Fixés dans le certificat du serveur à l'initialisation (volume vide) :
+  # en ajouter un plus tard demande de réinitialiser la CA.
+  dnsNames:
+    - localhost
+    - ca.riz-goler.fr
+    - stepca.security.svc.cluster.local
+  provisionerName: admin
+  acme: true
+
+service:
+  clusterIP: 10.43.65.160   # ca.riz-goler.fr
+  port: 9000
+
+persistence:
+  size: 1Gi
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
