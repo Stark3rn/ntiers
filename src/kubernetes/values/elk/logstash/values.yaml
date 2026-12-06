@@ -11,7 +11,29 @@ service:
 
 # Rapports Trivy : sans template, le 1er rapport fige les scores CVSS en `long`
 # (7) et tous ceux qui contiennent 7.5 sont rejetés (400, conflit de mapping).
+# Rétention des logs des pods (gros volume) : index supprimés après 7 jours.
+ilmPolicies:
+  riz-k8s-7j:
+    phases:
+      hot: { actions: {} }
+      delete:
+        min_age: 7d
+        actions: { delete: {} }
+
 indexTemplates:
+  riz-k8s:
+    index_patterns: ["riz-k8s-*"]
+    template:
+      settings:
+        number_of_replicas: 0
+        index.lifecycle.name: riz-k8s-7j
+      mappings:
+        properties:
+          message: { type: text }
+          kubernetes:
+            properties:
+              labels: { type: object, dynamic: false }
+              annotations: { type: object, enabled: false }
   riz-trivy:
     index_patterns: ["riz-trivy-*"]
     template:
@@ -27,7 +49,7 @@ indexTemplates:
 # Entrées et routage vers l'index riz-<target>-AAAA.MM.JJ (output fixé par le chart).
 pipeline: |
   input {
-    # Filebeat (machines, sidecar de Wazuh)
+    # Filebeat (machines, sidecar de Wazuh, DaemonSet des logs des pods)
     beats {
       port => 5044
     }
@@ -47,7 +69,10 @@ pipeline: |
   filter {
     mutate { add_field => { "[@metadata][target]" => "beats" } }
 
-    if "wazuh" in [tags] {
+    if "kubernetes" in [tags] {
+      # Logs des conteneurs (DaemonSet filebeat, namespace elk).
+      mutate { replace => { "[@metadata][target]" => "k8s" } }
+    } else if "wazuh" in [tags] {
       mutate { replace => { "[@metadata][target]" => "wazuh" } }
     } else if "syslog" in [tags] {
       mutate { replace => { "[@metadata][target]" => "syslog" } }

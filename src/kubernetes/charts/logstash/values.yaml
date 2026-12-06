@@ -27,3 +27,6 @@ service:
 pipeline: ""
 
 resources: {}
+
+# Politiques ILM créées par l'initContainer (nom -> corps de "policy").
+ilmPolicies: {}

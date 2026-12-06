@@ -64,16 +64,17 @@ L'image est publiée sur `ghcr.io/stark3rn/ntiers/php-fpm` (cf. [`values/core-we
   kubectl rollout restart deployment/php-fpm -n core-web
   kubectl get pods -n core-web -o wide
   ```
-- **Build local** (test) : `cd src/docker/php-fpm && docker build -t ghcr.io/stark3rn/ntiers/php-fpm:latest .`
+- **Build local** (test) : `cd src/docker/php-fpm && docker build --network host -t ghcr.io/stark3rn/ntiers/php-fpm:latest .` (`--network host` : sur un hôte où le réseau bridge de Docker est indisponible, `operation not supported`, le `pecl install` échoue sinon).
 - **Si on garde le paquet privé** : créer un secret `docker-registry` dans `core-web` (token avec `read:packages`) et ajouter `imagePullSecrets` au Deployment du chart.
 
 
 ## ELK Stack
 
-Namespace `elk`, trois charts locaux : [`elasticsearch`](charts/elasticsearch) (single-node, sans TLS interne), [`logstash`](charts/logstash) et [`kibana`](charts/kibana). Les mots de passe sont dans le Secret `elastic-credentials`, créé par le chart `elasticsearch` au premier install (c'est pourquoi il est installé en premier). Ce Secret n'est ensuite jamais régénéré (`lookup`) et n'est pas supprimé par un uninstall (`resource-policy: keep`).
+Namespace `elk`, quatre charts locaux : [`elasticsearch`](charts/elasticsearch) (single-node, sans TLS interne), [`logstash`](charts/logstash), [`kibana`](charts/kibana) et [`filebeat`](charts/filebeat) (logs des pods). Les mots de passe sont dans le Secret `elastic-credentials`, créé par le chart `elasticsearch` au premier install (c'est pourquoi il est installé en premier). Ce Secret n'est ensuite jamais régénéré (`lookup`) et n'est pas supprimé par un uninstall (`resource-policy: keep`).
 
-- Logstash (`log.riz-goler.fr`) : beats `5044`, syslog `5514` TCP/UDP, HTTP `8080` (rapports Trivy). Index `riz-<beats|syslog|wazuh|trivy>-AAAA.MM.JJ`.
-- Kibana : `http://kiba.riz-goler.fr` (ingress Traefik), utilisateur `elastic`. Créer une *Data view* `riz-*` (champ temps `@timestamp`).
+- Logstash (`log.riz-goler.fr`) : beats `5044`, syslog `5514` TCP/UDP, HTTP `8080` (rapports Trivy). Index `riz-<k8s|beats|syslog|wazuh|trivy>-AAAA.MM.JJ`.
+- Kibana : `http://kiba.riz-goler.fr` (ingress Traefik), utilisateur `elastic`. Un sidecar `data-views` crée au démarrage les *data views* listées dans `dataViews` (logs des pods, Wazuh, Trivy, syslog, beats, `riz-*`) : rien à créer à la main.
+- **Logs de tous les pods** : un seul agent par nœud, le DaemonSet `filebeat` (pas d'agent dans chaque pod). Il lit `/var/log/containers/*.log` sur l'hôte (ce que containerd écrit pour chaque conteneur, comme `kubectl logs`), ajoute namespace, pod, conteneur, nœud et labels (`add_kubernetes_metadata`), et envoie à Logstash avec le tag `kubernetes` -> index `riz-k8s-*`, **conservés 7 jours** (politique ILM `riz-k8s-7j` de `ilmPolicies`, posée par l'initContainer de Logstash). Les logs de pods déjà supprimés (jobs terminés) arrivent sans métadonnées `kubernetes.*`. Ignorer un namespace : `excludeNamespaces` dans [`values/elk/filebeat`](values/elk/filebeat/values.yaml).
 - Les utilisateurs internes (`kibana_system`, `logstash_internal` + rôle `logstash_writer`) sont configurés par un initContainer de Kibana / Logstash, idempotent, à chaque démarrage du pod. Celui de Logstash pose aussi les index templates de `indexTemplates` (dont `riz-trivy` : scores CVSS en `float`, sinon conflits de mapping et rapports rejetés). Un template ne s'applique qu'aux index créés après lui.
 - Logstash : 2Gi de limite mémoire, les rapports Trivy (plusieurs Mo) le faisaient tuer (`OOMKilled`) à 1Gi.
 - Les nœuds doivent accepter `vm.max_map_count=262144` : un initContainer privilégié le fixe (désactivable : `sysctlInitContainer.enabled`).

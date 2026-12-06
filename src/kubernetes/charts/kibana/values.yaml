@@ -24,3 +24,6 @@ ingress:
   host: ""
 
 resources: {}
+
+# Data views créées au démarrage (sidecar). id fixe -> idempotent.
+dataViews: []

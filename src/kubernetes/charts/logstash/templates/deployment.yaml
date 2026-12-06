@@ -41,6 +41,11 @@ spec:
               echo; echo "Utilisateur $LOGSTASH_USER"
               curl -sf -u "$AUTH" -X PUT -H "$H" "$ES/_security/user/$LOGSTASH_USER" \
                 -d "{\"password\":\"${LOGSTASH_PASSWORD}\",\"roles\":[\"logstash_writer\"]}"
+              {{- range $name, $pol := .Values.ilmPolicies }}
+              echo; echo "Politique ILM {{ $name }}"
+              curl -sf -u "$AUTH" -X PUT -H "$H" "$ES/_ilm/policy/{{ $name }}" \
+                -d {{ dict "policy" $pol | toJson | squote }}
+              {{- end }}
               {{- range $name, $tpl := .Values.indexTemplates }}
               echo; echo "Index template {{ $name }}"
               curl -sf -u "$AUTH" -X PUT -H "$H" "$ES/_index_template/{{ $name }}" \

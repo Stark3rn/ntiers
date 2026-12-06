@@ -22,6 +22,8 @@ helmfiles:
   - path: elk/elasticsearch/helmfile.yaml
   - path: elk/logstash/helmfile.yaml
   - path: elk/kibana/helmfile.yaml
+  # Logs de tous les pods (DaemonSet) -> Logstash
+  - path: elk/filebeat/helmfile.yaml
   - path: security/trivy/helmfile.yaml
   - path: security/wazuh/helmfile.yaml
   - path: security/stepca/helmfile.yaml

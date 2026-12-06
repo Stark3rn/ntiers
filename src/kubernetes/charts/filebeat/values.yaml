@@ -1,0 +1,24 @@
+image:
+  repository: docker.elastic.co/beats/filebeat
+  tag: "8.15.3"
+  pullPolicy: IfNotPresent
+
+# Logstash (input beats). Les événements portent le tag "kubernetes" :
+# le pipeline les range dans riz-k8s-AAAA.MM.JJ.
+logstash:
+  hosts: ["log.riz-goler.fr:5044"]
+
+# Namespaces dont les logs ne sont pas collectés.
+excludeNamespaces: []
+
+# Données de Filebeat (registre des positions de lecture) sur l'hôte : pas de
+# doublons ni de pertes au redémarrage du pod.
+dataHostPath: /var/lib/filebeat-k8s
+
+resources:
+  requests: { cpu: 50m, memory: 100Mi }
+  limits: { memory: 300Mi }
+
+# Tourner sur tous les nœuds, y compris le control-plane.
+tolerations:
+  - operator: Exists

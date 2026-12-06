@@ -1,0 +1,6 @@
+apiVersion: v2
+name: filebeat
+description: Filebeat en DaemonSet - envoie les logs de tous les conteneurs du cluster à Logstash
+type: application
+version: 0.1.0
+appVersion: "8.15.3"
