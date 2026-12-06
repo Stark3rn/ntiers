@@ -1,0 +1,95 @@
+# Autorité de certification interne (Smallstep step-ca) avec provisioner ACME.
+# L'initialisation se fait automatiquement au 1er démarrage (volume vide).
+apiVersion: v1
+kind: Service
+metadata:
+  name: stepca
+  namespace: security
+spec:
+  selector:
+    app: stepca
+  ports:
+    - name: https
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stepca-ts
+  namespace: security
+  annotations:
+    tailscale.com/hostname: "riz-ca"
+spec:
+  type: LoadBalancer
+  loadBalancerClass: tailscale
+  selector:
+    app: stepca
+  ports:
+    - name: https
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: stepca
+  namespace: security
+spec:
+  serviceName: stepca
+  replicas: 1
+  selector:
+    matchLabels:
+      app: stepca
+  template:
+    metadata:
+      labels:
+        app: stepca
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: step-ca
+          image: smallstep/step-ca:0.28.1
+          ports:
+            - name: https
+              containerPort: 9000
+          env:
+            - name: DOCKER_STEPCA_INIT_NAME
+              value: "Riz Goler CA"
+            # Noms DNS inclus dans le certificat du serveur CA
+            - name: DOCKER_STEPCA_INIT_DNS_NAMES
+              value: "localhost,ca.riz-goler.fr,riz-ca.__TAILNET__,stepca.security.svc.cluster.local"
+            - name: DOCKER_STEPCA_INIT_PROVISIONER_NAME
+              value: admin
+            - name: DOCKER_STEPCA_INIT_ACME
+              value: "true"
+            - name: DOCKER_STEPCA_INIT_REMOTE_MANAGEMENT
+              value: "false"
+            - name: DOCKER_STEPCA_INIT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: stepca-secrets
+                  key: PASSWORD
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          readinessProbe:
+            tcpSocket:
+              port: 9000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /home/step
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
