@@ -10,7 +10,7 @@ Chemin d'une requête depuis un pod : `pod -> CoreDNS (kube-dns) -> BIND` (Confi
 
 Deux familles d'adresses :
 
-- **IP de nœud Tailscale** : joignables depuis les postes. Réservées à BIND et aux sites HTTP servis par Traefik (`web`, `nfs`, `kiba`).
+- **IP de nœud Tailscale** : joignables depuis les postes. Réservées à BIND et aux sites HTTP servis par Traefik (`web`, `nfs`, `kiba`, `alb`, `mhg`). Utiliser ces noms depuis un poste : [acces-postes.md](acces-postes.md).
 - **ClusterIP** : joignables uniquement depuis les pods et les nœuds du cluster.
 
 | Nœud            | IP Tailscale    |
@@ -28,6 +28,8 @@ Deux familles d'adresses :
 | `web`                  | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `nginx-lb`  | -                                          |
 | `nfs`                  | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `apache`    | -                                          |
 | `kiba`                 | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `kibana`    | -                                          |
+| `alb`                  | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `apache-lb` | -                                          |
+| `mhg`                  | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `mailhog` (web) | -                                      |
 | `nlb`                  | 10.43.96.37                     | 80           | Service `nginx-lb`             | `values/core-web/nginx-lb`                 |
 | `php`                  | 10.43.89.247                    | 9000         | Service `php-fpm`              | `values/core-web/php-fpm`                  |
 | `apache`               | 10.43.189.143                   | 80           | Service `apache`               | `values/static-web/apache`                 |
@@ -41,11 +43,18 @@ Deux familles d'adresses :
 | `trivy`                | 10.43.6.93                      | 4954         | Service `trivy`                | `values/security/trivy`                    |
 | `ca`                   | 10.43.65.160                    | 9000         | Service `stepca`               | `values/security/stepca`                   |
 | `wzh`                  | 10.43.17.26                     | 1514, 1515, 55000 | Service `wazuh`           | `values/security/wazuh`                    |
+| `apache-lb`            | 10.43.100.10                    | 80 (NodePort 30080) | Service `apache-lb`      | `values/entry-point/apache-lb`             |
+| `vrn`                  | 10.43.100.11                    | 8080         | Service `varnish`              | `values/frontal-cache/varnish`             |
+| `sqd`                  | 10.43.100.12                    | 3128         | Service `squid`                | `values/frontal-cache/squid`               |
+| `kclk`                 | 10.43.100.13                    | 8080         | Service `keycloak`             | `values/oidc/keycloak`                     |
+| `captcha`              | 10.43.100.14                    | 8000         | Service `captcha`              | `values/oidc/captcha`                      |
+| `post`                 | 10.43.100.15                    | 25           | Service `postfix` (aussi `@` MX) | `values/mail/postfix`                    |
+| `mailhog`              | 10.43.100.16                    | 1025, 8025   | Service `mailhog`              | `values/mail/mailhog`                      |
 | `bind` (pour CoreDNS)  | 10.43.76.108                    | 53           | Service `bind`                 | `values/dns/bind` (`service.clusterIP`)    |
 
-Noms de [repartition_taches.md](repartition_taches.md) sans enregistrement, car non déployés : `alb`, `vrn`, `sqd`, `kclk`, `captcha`, `post`, `mhg`, `up`.
+Noms de [repartition_taches.md](repartition_taches.md) sans enregistrement, car non déployés : `up`.
 
-Noms ajoutés, absents du tableau de répartition : `php` (`web.*` est pris par l'ingress), `apache` (`nfs.*` est pris par l'ingress), `kibana` (`kiba.*` est pris par l'ingress) et `nfsd` (serveur NFS).
+Noms ajoutés, absents du tableau de répartition : `php` (`web.*` est pris par l'ingress), `apache` (`nfs.*` est pris par l'ingress), `kibana` (`kiba.*` est pris par l'ingress), `apache-lb` (`alb.*` est pris par l'ingress), `mailhog` (`mhg.*` est pris par l'ingress) et `nfsd` (serveur NFS).
 
 ## Qui appelle qui (par nom)
 
@@ -59,6 +68,13 @@ Noms ajoutés, absents du tableau de répartition : `php` (`web.*` est pris par 
 | Logstash, Kibana | Elasticsearch     | `elastic.riz-goler.fr:9200` | `values/elk/{logstash,kibana}` (`elasticsearch.url`) |
 | Wazuh (Filebeat) | Logstash          | `log.riz-goler.fr:5044`    | `values/security/wazuh` (`filebeat.logstashHost`) |
 | CronJob `trivy-scan` | Trivy, Logstash | `trivy.riz-goler.fr:4954`, `log.riz-goler.fr:8080` | `values/security/trivy` (`scan.*`) |
+| `apache-lb` | `varnish`              | `vrn.riz-goler.fr:8080`    | `values/entry-point/apache-lb`             |
+| `apache-lb` | `squid`                | `sqd.riz-goler.fr:3128`    | `values/entry-point/apache-lb`             |
+| `varnish`  | `nginx-lb`              | `nlb.riz-goler.fr:80`      | `values/frontal-cache/varnish`             |
+| `varnish`  | `apache` (statique)     | `apache.riz-goler.fr:80`   | `values/frontal-cache/varnish`             |
+| `squid`    | `keycloak`              | `kclk.riz-goler.fr:8080`   | `values/frontal-cache/squid`               |
+| `squid`    | `captcha`               | `captcha.riz-goler.fr:8000`| `values/frontal-cache/squid`               |
+| `postfix`  | `mailhog` (relais SMTP) | `mailhog.riz-goler.fr:1025` | `values/mail/postfix`                      |
 | CoreDNS    | BIND                    | IP `10.43.76.108`          | `charts/bind` (`coredns-custom`)           |
 
 ## Exceptions (IP ou nom Kubernetes conservés)

@@ -1,0 +1,79 @@
+replicaCount: 1
+
+image:
+  repository: httpd
+  tag: 2.4-alpine
+  pullPolicy: IfNotPresent
+
+waitImage: busybox:1.36
+
+serverName: alb.riz-goler.fr
+
+# Pas d'Ingress Traefik : l'Entry Point est ce Service lui-même.
+service:
+  type: NodePort
+  clusterIP: ""
+  port: 80
+  nodePort: 30080
+
+backends:
+  varnish: { host: vrn.riz-goler.fr, port: 8080 }
+  squid:   { host: sqd.riz-goler.fr, port: 3128 }
+
+# Noms qui doivent résoudre avant le démarrage d'Apache (mod_proxy résout à la config).
+waitFor:
+  - vrn.riz-goler.fr
+  - sqd.riz-goler.fr
+
+httpdConf: |
+  ServerRoot "/usr/local/apache2"
+  ServerName {{ .Values.serverName }}
+  ServerTokens Prod
+  Listen 80
+
+  LoadModule mpm_event_module modules/mod_mpm_event.so
+  LoadModule authz_core_module modules/mod_authz_core.so
+  LoadModule unixd_module modules/mod_unixd.so
+  LoadModule log_config_module modules/mod_log_config.so
+  LoadModule headers_module modules/mod_headers.so
+  LoadModule proxy_module modules/mod_proxy.so
+  LoadModule proxy_http_module modules/mod_proxy_http.so
+
+  User daemon
+  Group daemon
+
+  <Directory />
+      AllowOverride None
+      Require all denied
+  </Directory>
+
+  ErrorLog /proc/self/fd/2
+  LogLevel warn
+  LogFormat "%h %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-Agent}i\"" combined
+  CustomLog /proc/self/fd/1 combined
+
+  ProxyRequests Off
+  ProxyPreserveHost On
+  RequestHeader set X-Forwarded-Proto "http"
+
+  <Proxy "*">
+      Require all granted
+  </Proxy>
+
+  # OIDC (Keycloak, captcha) -> Squid
+  ProxyPass        "/auth"    "http://{{ .Values.backends.squid.host }}:{{ .Values.backends.squid.port }}/auth"
+  ProxyPassReverse "/auth"    "http://{{ .Values.backends.squid.host }}:{{ .Values.backends.squid.port }}/auth"
+  ProxyPass        "/captcha" "http://{{ .Values.backends.squid.host }}:{{ .Values.backends.squid.port }}/captcha"
+  ProxyPassReverse "/captcha" "http://{{ .Values.backends.squid.host }}:{{ .Values.backends.squid.port }}/captcha"
+
+  # Tout le reste (site web + statique) -> Varnish
+  ProxyPass        "/" "http://{{ .Values.backends.varnish.host }}:{{ .Values.backends.varnish.port }}/"
+  ProxyPassReverse "/" "http://{{ .Values.backends.varnish.host }}:{{ .Values.backends.varnish.port }}/"
+
+resources: {}
+
+# Ingress Traefik (accès depuis les postes).
+ingress:
+  enabled: false
+  className: traefik
+  host: ""

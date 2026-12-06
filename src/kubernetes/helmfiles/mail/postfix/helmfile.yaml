@@ -1,0 +1,7 @@
+releases:
+  - name: postfix
+    namespace: mail
+    createNamespace: true
+    chart: ../../../charts/postfix
+    values:
+      - ../../../values/mail/postfix/values.yaml

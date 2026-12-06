@@ -1,0 +1,64 @@
+replicaCount: 1
+
+image:
+  repository: varnish
+  tag: "7.6"
+  pullPolicy: IfNotPresent
+
+waitImage: busybox:1.36
+
+service:
+  type: ClusterIP
+  clusterIP: ""
+  port: 8080
+
+cacheSize: 128m
+
+# Backends appelés par leur nom BIND (cf. docs/dns.md).
+backends:
+  web:    { host: nlb.riz-goler.fr,    port: 80 }   # nginx-lb  (Lilian)
+  static: { host: apache.riz-goler.fr, port: 80 }   # apache    (Lilian)
+
+waitFor:
+  - nlb.riz-goler.fr
+  - apache.riz-goler.fr
+
+vcl: |
+  vcl 4.1;
+
+  backend web {
+      .host = "{{ .Values.backends.web.host }}";
+      .port = "{{ .Values.backends.web.port }}";
+  }
+
+  backend static {
+      .host = "{{ .Values.backends.static.host }}";
+      .port = "{{ .Values.backends.static.port }}";
+  }
+
+  sub vcl_recv {
+      # Contenu statique -> serveur Apache/NFS, le reste -> application PHP via nginx-lb
+      if (req.url ~ "^/(about\.html|css/|logo/)") {
+          set req.backend_hint = static;
+      } else {
+          set req.backend_hint = web;
+      }
+  }
+
+  sub vcl_backend_response {
+      if (bereq.url ~ "^/(about\.html|css/|logo/)") {
+          set beresp.ttl = 1h;
+      } else {
+          set beresp.ttl = 10s;
+      }
+  }
+
+  sub vcl_deliver {
+      if (obj.hits > 0) {
+          set resp.http.X-Cache = "HIT";
+      } else {
+          set resp.http.X-Cache = "MISS";
+      }
+  }
+
+resources: {}

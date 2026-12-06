@@ -1,0 +1,6 @@
+apiVersion: v2
+name: varnish
+description: "Varnish de ntiers (Frontal cache) : cache devant nginx-lb et le site statique"
+type: application
+version: 0.1.0
+appVersion: "7.6"

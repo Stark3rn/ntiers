@@ -1,0 +1,7 @@
+releases:
+  - name: squid
+    namespace: frontal-cache
+    createNamespace: true
+    chart: ../../../charts/squid
+    values:
+      - ../../../values/frontal-cache/squid/values.yaml

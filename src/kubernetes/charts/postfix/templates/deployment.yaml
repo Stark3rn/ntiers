@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "postfix.fullname" . }}
+  labels:
+    {{- include "postfix.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "postfix.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "postfix.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: postfix
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: HOSTNAME
+              value: {{ .Values.hostname | quote }}
+            - name: POSTFIX_myhostname
+              value: {{ .Values.hostname | quote }}
+            - name: ALLOWED_SENDER_DOMAINS
+              value: {{ .Values.allowedSenderDomains | quote }}
+            - name: RELAYHOST
+              value: {{ .Values.relayHost | quote }}
+            - name: POSTFIX_mynetworks
+              value: {{ .Values.myNetworks | quote }}
+            - name: POSTFIX_smtpd_recipient_restrictions
+              value: "permit_mynetworks, reject_unauth_destination"
+          ports:
+            - name: smtp
+              containerPort: 25
+          readinessProbe:
+            tcpSocket:
+              port: smtp
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

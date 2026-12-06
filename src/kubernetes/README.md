@@ -85,3 +85,12 @@ Namespace `security`, trois charts locaux :
 - [`stepca`](charts/stepca) : CA interne avec provisioner ACME (`https://ca.riz-goler.fr:9000/acme/acme/directory`). **Sauvegarder** le PVC `data-stepca-0` et le Secret `stepca-secrets` (clé racine et son mot de passe).
 
 Raccorder une machine (agents Wazuh, Filebeat, rsyslog, client Trivy, certificats StepCA) et lire les mots de passe : [docs/elk-securite.md](../../docs/elk-securite.md).
+
+## Entry Point, Frontal cache, OIDC, Mail (Alain)
+
+Chaîne de requêtes : `Apache LB (alb) -> Varnish (vrn) -> nginx-lb / apache` pour le site, et `Apache LB -> Squid (sqd) -> Keycloak (kclk) / captcha` pour `/auth` et `/captcha`. Postfix (`post`) relaie tout le courrier vers MailHog (`mailhog`). Tous s'appellent par leur nom `*.riz-goler.fr` (zone BIND), ClusterIP figées `10.43.100.10` à `.16`.
+
+Depuis les postes : `http://alb.riz-goler.fr/` (point d'entrée, `/auth` Keycloak, `/captcha`) et `http://mhg.riz-goler.fr/` (interface MailHog), via des Ingress Traefik. Les ClusterIP portent les noms `apache-lb` et `mailhog`. `apache-lb` reste aussi exposé en `NodePort` (30080, `http://<IP du nœud>:30080/`). Configurer le DNS d'un poste : [docs/acces-postes.md](../../docs/acces-postes.md). Les pods Varnish, Squid et Apache LB attendent (initContainer) que BIND résolve leurs backends avant de démarrer.
+
+Test sur une VM seule, avant de rejoindre le cluster : [`src/standalone/alain/`](../standalone/alain/README.md).
+

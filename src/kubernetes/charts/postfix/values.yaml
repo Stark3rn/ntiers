@@ -1,0 +1,27 @@
+replicaCount: 1
+
+# boky/postfix : relais sans authentification, configuré par variables d'environnement
+# (juanluisbaptiste/postfix exige un SMTP_USERNAME/PASSWORD : inutilisable avec MailHog).
+image:
+  repository: boky/postfix
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  clusterIP: ""
+  port: 25
+
+hostname: post.riz-goler.fr
+allowedSenderDomains: riz-goler.fr
+# Tout le courrier est relayé vers MailHog (nom BIND, crochets = pas de recherche MX).
+relayHost: "[mailhog.riz-goler.fr]:1025"
+# Réseaux autorisés à relayer : loopback + réseaux privés (pods) + Tailscale.
+myNetworks: "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10"
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

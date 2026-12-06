@@ -1,0 +1,9 @@
+# Les 7 services d'Alain, dans l'ordre de dépendance. Mêmes helmfiles/values que le cluster réel.
+helmfiles:
+  - path: ../../kubernetes/helmfiles/mail/mailhog/helmfile.yaml
+  - path: ../../kubernetes/helmfiles/mail/postfix/helmfile.yaml
+  - path: ../../kubernetes/helmfiles/oidc/keycloak/helmfile.yaml
+  - path: ../../kubernetes/helmfiles/oidc/captcha/helmfile.yaml
+  - path: ../../kubernetes/helmfiles/frontal-cache/squid/helmfile.yaml
+  - path: ../../kubernetes/helmfiles/frontal-cache/varnish/helmfile.yaml
+  - path: ../../kubernetes/helmfiles/entry-point/apache-lb/helmfile.yaml

@@ -24,6 +24,12 @@ scan:
     - docker.elastic.co/beats/filebeat:8.15.3
     - wazuh/wazuh-manager:4.9.2
     - smallstep/step-ca:0.28.1
+    - varnish:7.6
+    - ubuntu/squid:latest
+    - quay.io/keycloak/keycloak:26.0.7
+    - python:3.12-slim
+    - boky/postfix:latest
+    - mailhog/mailhog:v1.0.1
 
 resources:
   requests:

@@ -1,0 +1,7 @@
+releases:
+  - name: varnish
+    namespace: frontal-cache
+    createNamespace: true
+    chart: ../../../charts/varnish
+    values:
+      - ../../../values/frontal-cache/varnish/values.yaml

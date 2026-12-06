@@ -1,0 +1,13 @@
+replicaCount: 1
+
+service:
+  clusterIP: 10.43.100.16   # mailhog.riz-goler.fr (mhg.* est pris par l'ingress)
+  smtpPort: 1025
+  webPort: 8025
+
+# Interface web depuis les postes : http://mhg.riz-goler.fr (Traefik).
+# Le SMTP (1025) reste interne : Postfix relaie vers mailhog.riz-goler.fr.
+ingress:
+  enabled: true
+  className: traefik
+  host: mhg.riz-goler.fr

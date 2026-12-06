@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "varnish.fullname" . }}
+  labels:
+    {{- include "varnish.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "varnish.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "varnish.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/vcl: {{ tpl .Values.vcl . | sha256sum }}
+    spec:
+      {{- include "varnish.waitFor" . | nindent 6 }}
+      containers:
+        - name: varnish
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - varnishd
+            - -F
+            - -f
+            - /etc/varnish/default.vcl
+            - -a
+            - ":{{ .Values.service.port }}"
+            - -n
+            - /var/lib/varnish/varnishd
+            - -s
+            - "malloc,{{ .Values.cacheSize }}"
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          volumeMounts:
+            - name: vcl
+              mountPath: /etc/varnish/default.vcl
+              subPath: default.vcl
+            - name: workdir
+              mountPath: /var/lib/varnish/varnishd
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: vcl
+          configMap:
+            name: {{ include "varnish.fullname" . }}-vcl
+        - name: workdir
+          emptyDir: {}

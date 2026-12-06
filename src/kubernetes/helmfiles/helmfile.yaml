@@ -9,6 +9,14 @@ helmfiles:
   - path: static-web/apache/helmfile.yaml
   - path: core-web/php-fpm/helmfile.yaml
   - path: core-web/nginx-lb/helmfile.yaml
+  # Alain : mail -> OIDC -> frontal cache -> entry point (ordre de dépendance)
+  - path: mail/mailhog/helmfile.yaml
+  - path: mail/postfix/helmfile.yaml
+  - path: oidc/keycloak/helmfile.yaml
+  - path: oidc/captcha/helmfile.yaml
+  - path: frontal-cache/squid/helmfile.yaml
+  - path: frontal-cache/varnish/helmfile.yaml
+  - path: entry-point/apache-lb/helmfile.yaml
   # Elasticsearch d'abord : il crée le Secret elastic-credentials lu par Logstash et Kibana.
   - path: elk/elasticsearch/helmfile.yaml
   - path: elk/logstash/helmfile.yaml

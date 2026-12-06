@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "captcha.fullname" . }}-app
+  labels:
+    {{- include "captcha.labels" . | nindent 4 }}
+data:
+  captcha_app.py: |
+{{ .Files.Get "files/captcha_app.py" | indent 4 }}
+  start.sh: |
+{{ .Files.Get "files/start.sh" | indent 4 }}
