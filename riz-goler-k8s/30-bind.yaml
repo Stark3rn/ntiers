@@ -1,0 +1,143 @@
+# Bind9 autoritatif pour riz-goler.fr (résolution interne via Tailscale split DNS).
+# Pour modifier la zone : éditer ce fichier, incrémenter le serial, redéployer,
+# puis `kubectl -n dns rollout restart deploy/bind`.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bind-config
+  namespace: dns
+data:
+  named.conf: |
+    acl trusted {
+      127.0.0.1;
+      10.0.0.0/8;
+      172.16.0.0/12;
+      192.168.0.0/16;
+      100.0.0.0/8;
+      fd7a:115c:a1e0::/48;
+    };
+
+    options {
+      directory "/var/cache/bind";
+      listen-on { any; };
+      listen-on-v6 { none; };
+      allow-query { trusted; };
+      allow-transfer { none; };
+      recursion no;
+      dnssec-validation no;
+      version "none";
+    };
+
+    zone "riz-goler.fr" {
+      type primary;
+      file "/etc/bind/zones/db.riz-goler.fr";
+    };
+  db.riz-goler.fr: |
+    $TTL 300
+    @   IN SOA ns1.riz-goler.fr. admin.riz-goler.fr. (
+            2026110901 ; serial (à incrémenter à chaque modification)
+            3600       ; refresh
+            600        ; retry
+            604800     ; expire
+            300 )      ; negative TTL
+        IN NS  ns1.riz-goler.fr.
+
+    ns1     IN A     __BIND_IP__
+
+    ; ---- Services hébergés sur le cluster K8s (via opérateur Tailscale) ----
+    log     IN CNAME riz-log.__TAILNET__.
+    kiba    IN CNAME riz-kibana.__TAILNET__.
+    wzh     IN CNAME riz-wazuh.__TAILNET__.
+    trivy   IN CNAME riz-trivy.__TAILNET__.
+    ca      IN CNAME riz-ca.__TAILNET__.
+    dns     IN CNAME riz-dns.__TAILNET__.
+
+    ; ---- Machine 1 : entrée / cache / app / auth (ADAPTER) ----
+    alb     IN A     __M1_IP__
+    sqd     IN A     __M1_IP__
+    vrn     IN A     __M1_IP__
+    nlb     IN A     __M1_IP__
+    web     IN A     __M1_IP__
+    kclk    IN A     __M1_IP__
+    captcha IN A     __M1_IP__
+
+    ; ---- Machine 2 : stockage / mail / NFS / supervision (ADAPTER) ----
+    rd      IN A     __M2_IP__
+    hap     IN A     __M2_IP__
+    mdb     IN A     __M2_IP__
+    post    IN A     __M2_IP__
+    mhg     IN A     __M2_IP__
+    nfs     IN A     __M2_IP__
+    up      IN A     __M2_IP__
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bind
+  namespace: dns
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bind
+  template:
+    metadata:
+      labels:
+        app: bind
+    spec:
+      containers:
+        - name: bind
+          image: internetsystemsconsortium/bind9:9.20
+          ports:
+            - { name: dns-udp, containerPort: 53, protocol: UDP }
+            - { name: dns-tcp, containerPort: 53, protocol: TCP }
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          readinessProbe:
+            tcpSocket:
+              port: 53
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: config
+              mountPath: /etc/bind/named.conf
+              subPath: named.conf
+            - name: config
+              mountPath: /etc/bind/zones/db.riz-goler.fr
+              subPath: db.riz-goler.fr
+      volumes:
+        - name: config
+          configMap:
+            name: bind-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bind
+  namespace: dns
+spec:
+  selector:
+    app: bind
+  ports:
+    - { name: dns-udp, port: 53, targetPort: 53, protocol: UDP }
+    - { name: dns-tcp, port: 53, targetPort: 53, protocol: TCP }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bind-ts
+  namespace: dns
+  annotations:
+    tailscale.com/hostname: "riz-dns"
+spec:
+  type: LoadBalancer
+  loadBalancerClass: tailscale
+  selector:
+    app: bind
+  ports:
+    - { name: dns-udp, port: 53, targetPort: 53, protocol: UDP }
+    - { name: dns-tcp, port: 53, targetPort: 53, protocol: TCP }

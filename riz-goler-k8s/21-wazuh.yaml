@@ -1,0 +1,139 @@
+# Wazuh manager seul (agents des autres machines -> manager).
+# Les alertes (alerts.json) sont envoyées à Logstash par un sidecar Filebeat,
+# puis consultables dans Kibana (index riz-wazuh-*). On n'embarque donc ni
+# Wazuh indexer ni Wazuh dashboard : tout passe par ta stack ELK.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wazuh-filebeat
+  namespace: security
+data:
+  filebeat.yml: |
+    filebeat.inputs:
+      - type: filestream
+        id: wazuh-alerts
+        paths:
+          - /var/ossec/logs/alerts/alerts.json
+        parsers:
+          - ndjson:
+              target: ""
+              add_error_key: true
+        tags: ["wazuh"]
+    output.logstash:
+      hosts: ["logstash.elk.svc.cluster.local:5044"]
+    logging.level: warning
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wazuh
+  namespace: security
+spec:
+  clusterIP: None
+  selector:
+    app: wazuh-manager
+  ports:
+    - { name: agents, port: 1514 }
+    - { name: enroll, port: 1515 }
+    - { name: api, port: 55000 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wazuh-ts
+  namespace: security
+  annotations:
+    tailscale.com/hostname: "riz-wazuh"
+spec:
+  type: LoadBalancer
+  loadBalancerClass: tailscale
+  selector:
+    app: wazuh-manager
+  ports:
+    - { name: agents, port: 1514, targetPort: 1514 }
+    - { name: enroll, port: 1515, targetPort: 1515 }
+    - { name: api, port: 55000, targetPort: 55000 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: wazuh-manager
+  namespace: security
+spec:
+  serviceName: wazuh
+  replicas: 1
+  selector:
+    matchLabels:
+      app: wazuh-manager
+  template:
+    metadata:
+      labels:
+        app: wazuh-manager
+    spec:
+      containers:
+        - name: wazuh-manager
+          image: wazuh/wazuh-manager:4.9.2
+          ports:
+            - { name: agents, containerPort: 1514 }
+            - { name: enroll, containerPort: 1515 }
+            - { name: api, containerPort: 55000 }
+          env:
+            - name: API_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: wazuh-credentials
+                  key: API_USERNAME
+            - name: API_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: wazuh-credentials
+                  key: API_PASSWORD
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              memory: 2Gi
+          readinessProbe:
+            tcpSocket:
+              port: 1515
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          volumeMounts:
+            - { name: data, mountPath: /var/ossec/api/configuration, subPath: api-configuration }
+            - { name: data, mountPath: /var/ossec/etc, subPath: etc }
+            - { name: data, mountPath: /var/ossec/logs, subPath: logs }
+            - { name: data, mountPath: /var/ossec/queue, subPath: queue }
+            - { name: data, mountPath: /var/ossec/var/multigroups, subPath: multigroups }
+            - { name: data, mountPath: /var/ossec/integrations, subPath: integrations }
+            - { name: data, mountPath: /var/ossec/active-response/bin, subPath: active-response }
+            - { name: data, mountPath: /var/ossec/agentless, subPath: agentless }
+            - { name: data, mountPath: /var/ossec/wodles, subPath: wodles }
+        - name: filebeat
+          image: docker.elastic.co/beats/filebeat:8.15.3
+          args: ["-e", "--strict.perms=false"]
+          securityContext:
+            runAsUser: 0
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - { name: data, mountPath: /var/ossec/logs, subPath: logs, readOnly: true }
+            - { name: data, mountPath: /usr/share/filebeat/data, subPath: filebeat-data }
+            - { name: filebeat-config, mountPath: /usr/share/filebeat/filebeat.yml, subPath: filebeat.yml, readOnly: true }
+      volumes:
+        - name: filebeat-config
+          configMap:
+            name: wazuh-filebeat
+            defaultMode: 0600
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 20Gi
