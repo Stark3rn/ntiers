@@ -1,0 +1,27 @@
+image:
+  repository: aquasec/trivy
+  tag: "0.58.0"
+  pullPolicy: IfNotPresent
+
+# Secret du token client/serveur. Généré au 1er install, jamais régénéré.
+token:
+  secretName: trivy-token
+
+service:
+  clusterIP: ""
+  port: 4954
+
+persistence:
+  size: 5Gi
+  storageClass: ""
+
+# CronJob : scanne `images` via le serveur et envoie les rapports JSON à Logstash.
+scan:
+  enabled: true
+  schedule: "0 3 * * *"
+  serverUrl: http://trivy.riz-goler.fr:4954
+  logstashUrl: http://log.riz-goler.fr:8080
+  shipImage: curlimages/curl:8.10.1
+  images: []
+
+resources: {}

@@ -1,0 +1,7 @@
+releases:
+  - name: elasticsearch
+    namespace: elk
+    createNamespace: true
+    chart: ../../../charts/elasticsearch
+    values:
+      - ../../../values/elk/elasticsearch/values.yaml

@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kibana.fullname" . }}
+  labels:
+    {{- include "kibana.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "kibana.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kibana.selectorLabels" . | nindent 8 }}
+    spec:
+      initContainers:
+        - name: es-setup
+          image: {{ .Values.setup.image }}
+          env:
+            - { name: ES, value: {{ .Values.elasticsearch.url | quote }} }
+            - name: ELASTIC_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.elasticsearch.credentialsSecret }}, key: ELASTIC_PASSWORD }
+            - name: KIBANA_SYSTEM_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.elasticsearch.credentialsSecret }}, key: KIBANA_SYSTEM_PASSWORD }
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              AUTH="elastic:${ELASTIC_PASSWORD}"
+              echo "Attente d'Elasticsearch ($ES)..."
+              until curl -sf -u "$AUTH" "$ES/_cluster/health?wait_for_status=yellow&timeout=5s" >/dev/null; do sleep 5; done
+              echo "Mot de passe kibana_system"
+              curl -sf -u "$AUTH" -X POST -H 'Content-Type: application/json' \
+                "$ES/_security/user/kibana_system/_password" \
+                -d "{\"password\":\"${KIBANA_SYSTEM_PASSWORD}\"}"
+              echo; echo OK
+      containers:
+        - name: kibana
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - { name: http, containerPort: 5601 }
+          env:
+            - { name: ELASTICSEARCH_HOSTS, value: {{ .Values.elasticsearch.url | quote }} }
+            - { name: ELASTICSEARCH_USERNAME, value: kibana_system }
+            - name: ELASTICSEARCH_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.elasticsearch.credentialsSecret }}, key: KIBANA_SYSTEM_PASSWORD }
+            - name: XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.elasticsearch.credentialsSecret }}, key: KIBANA_ENC_KEY }
+            {{- with .Values.publicBaseUrl }}
+            - { name: SERVER_PUBLICBASEURL, value: {{ . | quote }} }
+            {{- end }}
+            - { name: TELEMETRY_OPTIN, value: "false" }
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

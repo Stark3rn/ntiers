@@ -1,0 +1,7 @@
+releases:
+  - name: kibana
+    namespace: elk
+    createNamespace: true
+    chart: ../../../charts/kibana
+    values:
+      - ../../../values/elk/kibana/values.yaml

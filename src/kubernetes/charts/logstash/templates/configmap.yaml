@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "logstash.fullname" . }}-config
+  labels:
+    {{- include "logstash.labels" . | nindent 4 }}
+data:
+  logstash.yml: |
+    http.host: "0.0.0.0"
+    xpack.monitoring.enabled: false
+    pipeline.ecs_compatibility: disabled
+  logstash.conf: |
+{{ .Values.pipeline | nindent 4 }}
+    output {
+      elasticsearch {
+        hosts => ["{{ .Values.elasticsearch.url }}"]
+        user => "${LOGSTASH_USER}"
+        password => "${LOGSTASH_PASSWORD}"
+        index => "riz-%{[@metadata][target]}-%{+YYYY.MM.dd}"
+      }
+    }

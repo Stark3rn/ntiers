@@ -1,0 +1,24 @@
+image:
+  repository: wazuh/wazuh-manager
+  tag: "4.9.2"
+  pullPolicy: IfNotPresent
+
+# Identifiants de l'API Wazuh. Générés au 1er install, jamais régénérés.
+credentials:
+  secretName: wazuh-credentials
+  apiUsername: wazuh-wui
+
+service:
+  clusterIP: ""
+
+# Sidecar Filebeat : expédie alerts.json vers Logstash (index riz-wazuh-*).
+filebeat:
+  image: docker.elastic.co/beats/filebeat:8.15.3
+  logstashHost: log.riz-goler.fr:5044
+  resources: {}
+
+persistence:
+  size: 20Gi
+  storageClass: ""
+
+resources: {}

@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "wazuh.fullname" . }}-filebeat
+  labels:
+    {{- include "wazuh.labels" . | nindent 4 }}
+data:
+  filebeat.yml: |
+    filebeat.inputs:
+      - type: filestream
+        id: wazuh-alerts
+        paths:
+          - /var/ossec/logs/alerts/alerts.json
+        parsers:
+          - ndjson:
+              target: ""
+              add_error_key: true
+        tags: ["wazuh"]
+    output.logstash:
+      hosts: ["{{ .Values.filebeat.logstashHost }}"]
+    logging.level: warning

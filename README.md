@@ -21,6 +21,8 @@ Ce dépôt contient toute la documentation et la configuration du projet : un cl
 |:------------------------------------------------------|:---------------------------------------------------------|
 | [infra.md](docs/infra.md)                             | Machines, système, réseau, cluster et services           |
 | [k3s-cluster.md](docs/k3s-cluster.md)                 | Installation k3s sur Tailscale, vérifications, dépannage |
+| [dns.md](docs/dns.md)                                 | Carte nom de domaine -> IP, règles de résolution          |
+| [elk-securite.md](docs/elk-securite.md)               | ELK, Trivy, Wazuh, StepCA : mots de passe, agents, exploitation |
 | [repartition_taches.md](docs/repartition_taches.md)   | Qui configure quel service                               |
 | [diagrams/](docs/diagrams/)                           | Schémas matériel et services (sources `.drawio` + `.svg`) |
 

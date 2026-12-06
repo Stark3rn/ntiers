@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "stepca.fullname" . }}
+  labels:
+    {{- include "stepca.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "stepca.fullname" . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "stepca.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "stepca.selectorLabels" . | nindent 8 }}
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: step-ca
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - { name: https, containerPort: 9000 }
+          env:
+            - { name: DOCKER_STEPCA_INIT_NAME, value: {{ .Values.init.name | quote }} }
+            # Noms DNS inclus dans le certificat du serveur CA (fixés à l'init).
+            - { name: DOCKER_STEPCA_INIT_DNS_NAMES, value: {{ join "," .Values.init.dnsNames | quote }} }
+            - { name: DOCKER_STEPCA_INIT_PROVISIONER_NAME, value: {{ .Values.init.provisionerName | quote }} }
+            - { name: DOCKER_STEPCA_INIT_ACME, value: {{ .Values.init.acme | quote }} }
+            - { name: DOCKER_STEPCA_INIT_REMOTE_MANAGEMENT, value: "false" }
+            - name: DOCKER_STEPCA_INIT_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.credentials.secretName }}, key: PASSWORD }
+          readinessProbe:
+            tcpSocket:
+              port: https
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /home/step
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}
