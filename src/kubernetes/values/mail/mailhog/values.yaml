@@ -1,0 +1,6 @@
+replicaCount: 1
+
+service:
+  clusterIP: 10.43.100.16   # mhg.riz-goler.fr
+  smtpPort: 1025
+  webPort: 8025

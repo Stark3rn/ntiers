@@ -1,0 +1,10 @@
+# Socle DNS pour le test autonome : BIND du dépôt (chart + zone réels), sans hostPort ni nodeSelector `kube`.
+# generated-bind.yaml est écrit par install.sh (nodeSelector = nom du nœud local).
+releases:
+  - name: bind
+    namespace: dns
+    createNamespace: true
+    chart: ../../kubernetes/charts/bind
+    values:
+      - ../../kubernetes/values/dns/bind/values.yaml
+      - generated-bind.yaml

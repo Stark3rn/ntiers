@@ -39,9 +39,16 @@ Deux familles d'adresses :
 | `trivy`                | 10.43.6.93                      | 4954         | Service `trivy-server`         | hors dépôt, à figer                        |
 | `ca`                   | 10.43.65.160                    | 9000         | Service `stepca`               | hors dépôt, à figer                        |
 | `wzh`                  | 10.43.17.26                     | 1514, 1515, 55000 | Service `wazuh-ts`        | hors dépôt, à figer                        |
+| `alb`                  | 10.43.100.10                    | 80 (NodePort 30080) | Service `apache-lb`      | `values/entry-point/apache-lb`             |
+| `vrn`                  | 10.43.100.11                    | 8080         | Service `varnish`              | `values/frontal-cache/varnish`             |
+| `sqd`                  | 10.43.100.12                    | 3128         | Service `squid`                | `values/frontal-cache/squid`               |
+| `kclk`                 | 10.43.100.13                    | 8080         | Service `keycloak`             | `values/oidc/keycloak`                     |
+| `captcha`              | 10.43.100.14                    | 8000         | Service `captcha`              | `values/oidc/captcha`                      |
+| `post`                 | 10.43.100.15                    | 25           | Service `postfix` (aussi `@` MX) | `values/mail/postfix`                    |
+| `mhg`                  | 10.43.100.16                    | 1025, 8025   | Service `mailhog`              | `values/mail/mailhog`                      |
 | `bind` (pour CoreDNS)  | 10.43.76.108                    | 53           | Service `bind`                 | `values/dns/bind` (`service.clusterIP`)    |
 
-Noms de [repartition_taches.md](repartition_taches.md) sans enregistrement, car non déployés : `alb`, `vrn`, `sqd`, `kclk`, `captcha`, `post`, `mhg`, `up`. `elastic` n'en a pas non plus : `elasticsearch` est un Service headless, sans IP stable.
+Noms de [repartition_taches.md](repartition_taches.md) sans enregistrement, car non déployés : `up`. `elastic` n'en a pas non plus : `elasticsearch` est un Service headless, sans IP stable.
 
 Noms ajoutés, absents du tableau de répartition : `php` (`web.*` est pris par l'ingress), `apache` (`nfs.*` est pris par l'ingress) et `nfsd` (serveur NFS).
 
@@ -54,6 +61,13 @@ Noms ajoutés, absents du tableau de répartition : `php` (`web.*` est pris par 
 | `php-fpm`  | HAProxy (MongoDB)       | `hap.riz-goler.fr:27017`   | `values/core-web/php-fpm` (`MONGODB_URI`)  |
 | `php-fpm`  | contenu statique        | `nfs.riz-goler.fr`         | `values/core-web/php-fpm` (`STATIC_BASE_URL`) |
 | HAProxy    | Redis                   | `rd.riz-goler.fr:6379`     | `values/storage/haproxy` (`be_redis`)      |
+| `apache-lb` | `varnish`              | `vrn.riz-goler.fr:8080`    | `values/entry-point/apache-lb`             |
+| `apache-lb` | `squid`                | `sqd.riz-goler.fr:3128`    | `values/entry-point/apache-lb`             |
+| `varnish`  | `nginx-lb`              | `nlb.riz-goler.fr:80`      | `values/frontal-cache/varnish`             |
+| `varnish`  | `apache` (statique)     | `apache.riz-goler.fr:80`   | `values/frontal-cache/varnish`             |
+| `squid`    | `keycloak`              | `kclk.riz-goler.fr:8080`   | `values/frontal-cache/squid`               |
+| `squid`    | `captcha`               | `captcha.riz-goler.fr:8000`| `values/frontal-cache/squid`               |
+| `postfix`  | `mailhog` (relais SMTP) | `mhg.riz-goler.fr:1025`    | `values/mail/postfix`                      |
 | CoreDNS    | BIND                    | IP `10.43.76.108`          | `charts/bind` (`coredns-custom`)           |
 
 ## Exceptions (IP ou nom Kubernetes conservés)

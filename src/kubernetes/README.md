@@ -63,3 +63,11 @@ L'image est publiée sur `ghcr.io/stark3rn/ntiers/php-fpm` (cf. [`values/core-we
 - **Build local** (test) : `cd src/docker/php-fpm && docker build -t ghcr.io/stark3rn/ntiers/php-fpm:latest .`
 - **Si on garde le paquet privé** : créer un secret `docker-registry` dans `core-web` (token avec `read:packages`) et ajouter `imagePullSecrets` au Deployment du chart.
 
+## Entry Point, Frontal cache, OIDC, Mail (Alain)
+
+Chaîne de requêtes : `Apache LB (alb) -> Varnish (vrn) -> nginx-lb / apache` pour le site, et `Apache LB -> Squid (sqd) -> Keycloak (kclk) / captcha` pour `/auth` et `/captcha`. Postfix (`post`) relaie tout le courrier vers MailHog (`mhg`). Tous s'appellent par leur nom `*.riz-goler.fr` (zone BIND), ClusterIP figées `10.43.100.10` à `.16`.
+
+L'Entry Point **n'utilise pas Traefik** : `apache-lb` est un Service `NodePort` (30080), joignable sur `http://<IP du nœud>:30080/`. Les pods Varnish, Squid et Apache LB attendent (initContainer) que BIND résolve leurs backends avant de démarrer.
+
+Test sur une VM seule, avant de rejoindre le cluster : [`src/standalone/alain/`](../standalone/alain/README.md).
+

@@ -1,0 +1,7 @@
+releases:
+  - name: keycloak
+    namespace: oidc
+    createNamespace: true
+    chart: ../../../charts/keycloak
+    values:
+      - ../../../values/oidc/keycloak/values.yaml

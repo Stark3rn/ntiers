@@ -1,0 +1,7 @@
+releases:
+  - name: mailhog
+    namespace: mail
+    createNamespace: true
+    chart: ../../../charts/mailhog
+    values:
+      - ../../../values/mail/mailhog/values.yaml

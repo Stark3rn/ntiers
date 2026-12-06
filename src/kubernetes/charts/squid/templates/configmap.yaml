@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "squid.fullname" . }}-conf
+  labels:
+    {{- include "squid.labels" . | nindent 4 }}
+data:
+  squid.conf: |
+{{ tpl .Values.squidConf . | nindent 4 }}

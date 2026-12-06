@@ -1,0 +1,22 @@
+replicaCount: 1
+
+service:
+  clusterIP: 10.43.100.13   # kclk.riz-goler.fr
+  port: 8080
+
+relativePath: /auth
+
+admin:
+  user: admin
+  password: changeme-keycloak   # à remplacer (idéalement via un Secret hors dépôt)
+
+persistence:
+  enabled: true
+  size: 1Gi
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 512Mi
+  limits:
+    memory: 1Gi

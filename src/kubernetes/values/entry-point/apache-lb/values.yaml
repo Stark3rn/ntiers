@@ -1,0 +1,20 @@
+replicaCount: 1
+
+service:
+  type: NodePort            # pas de Traefik : l'Entry Point est ce Service
+  clusterIP: 10.43.100.10   # alb.riz-goler.fr
+  port: 80
+  nodePort: 30080           # http://<IP du nœud>:30080
+
+serverName: alb.riz-goler.fr
+
+backends:
+  varnish: { host: vrn.riz-goler.fr, port: 8080 }
+  squid:   { host: sqd.riz-goler.fr, port: 3128 }
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi

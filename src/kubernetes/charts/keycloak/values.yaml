@@ -1,0 +1,31 @@
+replicaCount: 1
+
+image:
+  repository: quay.io/keycloak/keycloak
+  tag: "26.0.7"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  clusterIP: ""
+  port: 8080
+
+# Chemin public servi derrière Apache LB -> Squid (ex. /auth/admin).
+relativePath: /auth
+
+admin:
+  user: admin
+  password: changeme-keycloak
+
+# Mode dev (start-dev) : base H2 embarquée, stockée sur un PVC pour survivre aux redémarrages.
+persistence:
+  enabled: true
+  size: 1Gi
+  storageClass: ""
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 512Mi
+  limits:
+    memory: 1Gi

@@ -1,0 +1,9 @@
+replicaCount: 1
+
+service:
+  clusterIP: 10.43.100.15   # post.riz-goler.fr
+  port: 25
+
+hostname: post.riz-goler.fr
+allowedSenderDomains: riz-goler.fr
+relayHost: "[mhg.riz-goler.fr]:1025"   # MailHog, par son nom BIND

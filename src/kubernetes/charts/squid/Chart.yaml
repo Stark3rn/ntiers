@@ -1,0 +1,6 @@
+apiVersion: v2
+name: squid
+description: "Squid de ntiers (Frontal cache) : reverse proxy cache devant Keycloak et le captcha"
+type: application
+version: 0.1.0
+appVersion: "6"

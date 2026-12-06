@@ -1,0 +1,7 @@
+releases:
+  - name: apache-lb
+    namespace: entry-point
+    createNamespace: true
+    chart: ../../../charts/apache-lb
+    values:
+      - ../../../values/entry-point/apache-lb/values.yaml

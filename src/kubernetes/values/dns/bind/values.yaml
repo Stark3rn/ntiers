@@ -86,8 +86,13 @@ zone:
   name: riz-goler.fr
   adminEmail: admin.riz-goler.fr
   ttl: 300
-  serial: 2026110903   # à incrémenter à chaque modification (YYYYMMDDNN)
+  serial: 2026120602   # à incrémenter à chaque modification (YYYYMMDDNN)
   records:
+    - comment: "MX du domaine riz-goler.fr vers Postfix"
+      name: "@"
+      type: MX
+      value: "10 post.riz-goler.fr."
+
     - comment: "DNS : hostPort 53 sur le nœud kube uniquement"
       name: ns1
       values: [100.117.159.127]
@@ -134,6 +139,21 @@ zone:
     - name: wzh            # Service wazuh-ts (le Service wazuh est headless)
       value: 10.43.17.26
 
+    - comment: "Entry Point, frontal cache, OIDC, mail (ClusterIP, Alain)"
+      name: alb            # Apache LB (NodePort 30080)
+      value: 10.43.100.10
+    - name: vrn            # Varnish
+      value: 10.43.100.11
+    - name: sqd            # Squid
+      value: 10.43.100.12
+    - name: kclk           # Keycloak
+      value: 10.43.100.13
+    - name: captcha        # Django captcha
+      value: 10.43.100.14
+    - name: post           # Postfix
+      value: 10.43.100.15
+    - name: mhg            # MailHog (SMTP 1025, web 8025)
+      value: 10.43.100.16
+
     # ---- Pas encore déployés : ajouter l'enregistrement avec la ClusterIP figée
-    # ---- de leur Service (cf. docs/dns.md) : alb, vrn, sqd, kclk, captcha,
-    # ---- post, mhg, elastic, up
+    # ---- de leur Service (cf. docs/dns.md) : elastic, up

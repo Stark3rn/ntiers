@@ -1,0 +1,50 @@
+replicaCount: 1
+
+image:
+  repository: ubuntu/squid
+  tag: latest
+  pullPolicy: IfNotPresent
+
+waitImage: busybox:1.36
+
+service:
+  type: ClusterIP
+  clusterIP: ""
+  port: 3128
+
+backends:
+  keycloak: { host: kclk.riz-goler.fr,    port: 8080, path: /auth }
+  captcha:  { host: captcha.riz-goler.fr, port: 8000, path: /captcha }
+
+waitFor:
+  - kclk.riz-goler.fr
+  - captcha.riz-goler.fr
+
+squidConf: |
+  # Reverse proxy cache (mode accélérateur) devant Keycloak et le captcha.
+  http_port 3128 accel vhost
+
+  cache_peer {{ .Values.backends.keycloak.host }} parent {{ .Values.backends.keycloak.port }} 0 no-query originserver name=kc
+  cache_peer {{ .Values.backends.captcha.host }} parent {{ .Values.backends.captcha.port }} 0 no-query originserver name=cap
+
+  acl kc_path  urlpath_regex ^{{ .Values.backends.keycloak.path }}
+  acl cap_path urlpath_regex ^{{ .Values.backends.captcha.path }}
+  cache_peer_access kc  allow kc_path
+  cache_peer_access kc  deny all
+  cache_peer_access cap allow cap_path
+  cache_peer_access cap deny all
+  never_direct allow all
+
+  # On ne met en cache que les ressources statiques de Keycloak (JS, CSS, images).
+  acl kc_static urlpath_regex ^{{ .Values.backends.keycloak.path }}/resources/
+  cache allow kc_static
+  cache deny all
+  cache_mem 64 MB
+  maximum_object_size_in_memory 1 MB
+
+  http_access allow all
+  via off
+  forwarded_for on
+  coredump_dir /var/spool/squid
+
+resources: {}

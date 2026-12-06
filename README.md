@@ -12,7 +12,8 @@ Ce dépôt contient toute la documentation et la configuration du projet : un cl
 └── src/
     ├── config-ubuntu.sh   # Configuration post-install d'une machine (exécution locale)
     ├── ansible/           # Équivalent Ansible de config-ubuntu.sh (exécution à distance)
-    └── kubernetes/        # Helmfiles + values.yaml de chaque service du cluster
+    ├── kubernetes/        # Charts, helmfiles + values.yaml de chaque service du cluster
+    └── standalone/alain/  # Test autonome (VM seule) des services d'Alain
 ```
 
 ## Documentation

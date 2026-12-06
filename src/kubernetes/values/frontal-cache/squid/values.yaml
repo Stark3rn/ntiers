@@ -1,0 +1,16 @@
+replicaCount: 1
+
+service:
+  clusterIP: 10.43.100.12   # sqd.riz-goler.fr
+  port: 3128
+
+backends:
+  keycloak: { host: kclk.riz-goler.fr,    port: 8080, path: /auth }
+  captcha:  { host: captcha.riz-goler.fr, port: 8000, path: /captcha }
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi

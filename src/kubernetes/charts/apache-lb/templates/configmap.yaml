@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "apache-lb.fullname" . }}-conf
+  labels:
+    {{- include "apache-lb.labels" . | nindent 4 }}
+data:
+  httpd.conf: |
+{{ tpl .Values.httpdConf . | nindent 4 }}
