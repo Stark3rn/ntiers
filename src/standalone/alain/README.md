@@ -13,7 +13,7 @@ Déploie **mon périmètre** de [repartition_taches.md](../../../docs/repartitio
 | Mail          | MailHog        | `mailhog.riz-goler.fr` | 10.43.100.16  | `mail`           |
 
 ```
-navigateur/curl --> Apache LB :30080 --+--> Varnish --+--> nginx-lb  (/, dynamique)
+navigateur/curl --> Apache LB :80 -----+--> Varnish --+--> nginx-lb  (/, dynamique)
                                        |              +--> apache    (/about.html, /css/, /logo/)
                                        +--> Squid -----+--> Keycloak (/auth)
                                                        +--> captcha  (/captcha)
@@ -37,11 +37,12 @@ sudo ./install.sh     # ~5-10 min : k3s, helm, helmfile, BIND, doublures, 7 serv
 
 ```bash
 IP=$(hostname -I | awk '{print $1}')
-curl -i http://$IP:30080/                       # Varnish -> nlb      (en-tête X-Cache: MISS/HIT)
-curl -i http://$IP:30080/about.html             # Varnish -> apache
-curl    http://$IP:30080/auth/realms/master     # Squid -> Keycloak
-curl    http://$IP:30080/captcha/api/new        # captcha (JSON)
-# Navigateur : http://<IP>:30080/captcha/  et  http://<IP>:30080/auth/  (admin / changeme-keycloak)
+kubectl -n entry-point port-forward svc/apache-lb 18080:80 &   # pas de NodePort : HTTPS via Traefik dans le cluster
+curl -i http://127.0.0.1:18080/                       # Varnish -> nlb      (en-tête X-Cache: MISS/HIT)
+curl -i http://127.0.0.1:18080/about.html             # Varnish -> apache
+curl    http://127.0.0.1:18080/auth/realms/master     # Squid -> Keycloak
+curl    http://127.0.0.1:18080/captcha/api/new        # captcha (JSON)
+# Navigateur (sur la VM) : http://127.0.0.1:18080/captcha/  et  /auth/  (admin / changeme-keycloak)
 kubectl -n mail port-forward --address 0.0.0.0 svc/mailhog 8025:8025   # interface MailHog : http://<IP>:8025
 kubectl get pods -A
 ```
@@ -57,7 +58,7 @@ Nettoyage : `sudo ./uninstall.sh` (`--k3s` pour retirer aussi k3s).
 
 ## Points à connaître
 
-- **Noms publics et internes** : dans le vrai cluster, `alb.riz-goler.fr` et `mhg.riz-goler.fr` pointent sur Traefik (IP Tailscale des nœuds, Ingress), pour les postes ([acces-postes.md](../../../docs/acces-postes.md)). Les ClusterIP s'appellent `apache-lb` et `mailhog`. Sur la VM de test, ces deux noms publics ne mènent donc pas à la VM : passer par le NodePort `http://<IP>:30080/` comme ci-dessus.
+- **Noms publics et internes** : dans le vrai cluster, `alb.riz-goler.fr` et `mhg.riz-goler.fr` pointent sur Traefik (IP Tailscale des nœuds, Ingress), pour les postes ([acces-postes.md](../../../docs/acces-postes.md)). Les ClusterIP s'appellent `apache-lb` et `mailhog`. Sur la VM de test, ces deux noms publics ne mènent donc pas à la VM : passer par le `port-forward` de `apache-lb` comme ci-dessus.
 - **Keycloak** : `start-dev`, base H2 sur PVC (survit aux redémarrages), servi sous `/auth`. Mot de passe admin `changeme-keycloak` dans `values/oidc/keycloak/values.yaml` : à changer.
 - **Captcha** : le code est dans le chart (`charts/captcha/files/captcha_app.py`), exécuté sur l'image `python:3.12-slim`. `pip install` au démarrage : le pod met 1-2 min à être prêt et a besoin d'accéder à PyPI.
 - **Postfix** : image `boky/postfix` (la `juanluisbaptiste/postfix` du premier script exige un compte SMTP et ne sait pas relayer vers MailHog sans authentification).
@@ -71,4 +72,4 @@ Nettoyage : `sudo ./uninstall.sh` (`--k3s` pour retirer aussi k3s).
 | `ImagePullBackOff` | `kubectl describe pod`, puis `sudo k3s crictl pull <image>` (DNS/proxy de la VM) |
 | Keycloak `OOMKilled` | Augmenter `resources.limits.memory` (1 Gi par défaut) |
 | Squid `CrashLoopBackOff` | `kubectl -n frontal-cache logs deploy/squid` (erreur de `squid.conf`) |
-| Port 30080 injoignable | Pare-feu : `sudo ufw allow 30080/tcp` |
+| `port-forward` refusé | Pod apache-lb pas prêt : `kubectl -n entry-point get pods` |

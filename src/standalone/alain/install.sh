@@ -92,5 +92,5 @@ if [[ -n "${SUDO_USER:-}" ]]; then
 fi
 
 IP="$(hostname -I | awk '{print $1}')"
-log "Terminé. Entry Point : http://${IP}:30080/   (Apache LB, NodePort)"
+log "Terminé. Entry Point : kubectl -n entry-point port-forward svc/apache-lb 18080:80, puis http://127.0.0.1:18080/"
 echo "    Test complet : ./smoke-test.sh"

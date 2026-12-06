@@ -3,8 +3,17 @@
 set -uo pipefail
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 K="$(command -v kubectl || echo "k3s kubectl")"
-ALB="${ALB:-http://127.0.0.1:30080}"
 FAIL=0
+
+# Apache LB n'a plus de NodePort (HTTP en clair) : accès local par port-forward
+# du Service, sauf si ALB est fourni (ex. ALB=https://alb.riz-goler.fr).
+if [ -z "${ALB:-}" ]; then
+  $K -n entry-point port-forward svc/apache-lb 18080:80 >/dev/null 2>&1 &
+  PF_PID=$!
+  trap 'kill $PF_PID 2>/dev/null' EXIT
+  for _ in $(seq 1 20); do curl -s -o /dev/null http://127.0.0.1:18080/ && break; sleep 1; done
+  ALB="http://127.0.0.1:18080"
+fi
 
 ok()   { printf '  \033[32mOK\033[0m   %s\n' "$1"; }
 ko()   { printf '  \033[31mFAIL\033[0m %s\n' "$1"; FAIL=1; }
