@@ -1,0 +1,49 @@
+# HAProxy dédié à Redis : load balancer TCP devant le master Redis.
+replicaCount: 2
+
+containerPorts:
+  - name: redis
+    containerPort: 6379
+
+service:
+  type: ClusterIP
+  clusterIP: 10.43.39.93   # hap-redis.riz-goler.fr
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+      protocol: TCP
+
+configuration: |
+  global
+      log stdout format raw local0
+      maxconn 4096
+
+  # kube-dns relaie riz-goler.fr vers BIND (coredns-custom).
+  resolvers kube
+      nameserver dns 10.43.0.10:53
+      accepted_payload_size 8192
+      hold valid 10s
+
+  defaults
+      log global
+      mode tcp
+      timeout connect 5s
+      timeout client  1m
+      timeout server  1m
+
+  frontend fe_redis
+      bind *:6379
+      default_backend be_redis
+
+  backend be_redis
+      option tcp-check
+      server redis-master rd.riz-goler.fr:6379 check resolvers kube init-addr none
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi

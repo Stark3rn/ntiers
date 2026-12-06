@@ -15,6 +15,12 @@ init:
   provisionerName: admin
   acme: true
 
+# Publie le certificat racine dans un ConfigMap du namespace (sidecar).
+publishRoot:
+  enabled: true
+  configMapName: stepca-root
+  image: curlimages/curl:8.10.1
+
 service:
   clusterIP: ""
   port: 9000

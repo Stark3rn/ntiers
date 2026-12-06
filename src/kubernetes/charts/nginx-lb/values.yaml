@@ -23,6 +23,8 @@ serverBlock: |
   server {
       listen 80;
       server_name _;
+      # Envoi de memes : 8 Mo par image côté PHP, marge pour le reste du formulaire.
+      client_max_body_size 10m;
 
       location / {
           fastcgi_pass   {{ .Values.phpFpm.host }}:{{ .Values.phpFpm.port }};

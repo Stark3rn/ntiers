@@ -1,0 +1,25 @@
+# cert-manager : émet les certificats HTTPS des Ingress (annotation
+# cert-manager.io/cluster-issuer: stepca) auprès de StepCA, en ACME.
+crds:
+  enabled: true
+  keep: true
+
+resources:
+  requests: { cpu: 20m, memory: 64Mi }
+  limits: { memory: 256Mi }
+webhook:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+  # TEMPORAIRE : l'horloge de `kube` (API server) retarde de ~16 min. Le webhook
+  # signe son propre certificat avec l'heure du nœud qui l'héberge : sur un autre
+  # nœud, l'API server le voit « pas encore valide » et refuse tout objet
+  # cert-manager. Épinglé sur `kube` tant que son horloge n'est pas corrigée
+  # (cf. docs/k3s-cluster.md, « Horloges des nœuds »).
+  nodeSelector:
+    kubernetes.io/hostname: kube
+
+cainjector:
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 256Mi }

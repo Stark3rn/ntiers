@@ -1,22 +1,17 @@
+# HAProxy dédié à MongoDB : load balancer TCP devant les membres du replicaset.
 replicaCount: 2
 
 containerPorts:
   - name: mongodb
     containerPort: 27017
-  - name: redis
-    containerPort: 6379
 
 service:
   type: ClusterIP
-  clusterIP: 10.43.39.92   # hap.riz-goler.fr (et mdb.riz-goler.fr)
+  clusterIP: 10.43.39.94   # hap-mongo.riz-goler.fr (et mdb.riz-goler.fr)
   ports:
     - name: mongodb
       port: 27017
       targetPort: mongodb
-      protocol: TCP
-    - name: redis
-      port: 6379
-      targetPort: redis
       protocol: TCP
 
 configuration: |
@@ -24,9 +19,8 @@ configuration: |
       log stdout format raw local0
       maxconn 4096
 
-  # kube-dns relaie riz-goler.fr vers BIND (coredns-custom) : rd.riz-goler.fr
-  # passe donc par BIND. Les pods MongoDB (headless, IP éphémères) restent
-  # résolus par kube-dns : exception, cf. docs/dns.md.
+  # Les pods MongoDB (headless, IP éphémères) sont résolus par kube-dns :
+  # exception à la règle « tout par BIND », cf. docs/dns.md.
   resolvers kube
       nameserver dns 10.43.0.10:53
       accepted_payload_size 8192
@@ -48,14 +42,6 @@ configuration: |
       option tcp-check
       server mongodb-0 mongodb-0.mongodb-headless.storage.svc.cluster.local:27017 check resolvers kube init-addr none
       server mongodb-1 mongodb-1.mongodb-headless.storage.svc.cluster.local:27017 check resolvers kube init-addr none
-
-  frontend fe_redis
-      bind *:6379
-      default_backend be_redis
-
-  backend be_redis
-      option tcp-check
-      server redis-master rd.riz-goler.fr:6379 check resolvers kube init-addr none
 
 resources:
   requests:

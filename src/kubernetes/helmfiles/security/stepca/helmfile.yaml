@@ -2,6 +2,9 @@ releases:
   - name: stepca
     namespace: security
     createNamespace: true
+    # Attendre que la racine soit publiée (sidecar prêt) : le ClusterIssuer la lit.
+    wait: true
+    timeout: 600
     chart: ../../../charts/stepca
     values:
       - ../../../values/security/stepca/values.yaml

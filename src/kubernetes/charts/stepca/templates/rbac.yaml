@@ -1,0 +1,40 @@
+{{- if .Values.publishRoot.enabled }}
+# Le sidecar publish-root écrit le certificat racine de la CA dans un ConfigMap
+# (lu par le ClusterIssuer cert-manager et téléchargeable pour les postes).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "stepca.fullname" . }}
+  labels:
+    {{- include "stepca.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "stepca.fullname" . }}-publish-root
+  labels:
+    {{- include "stepca.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ .Values.publishRoot.configMapName | quote }}]
+    verbs: ["get", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "stepca.fullname" . }}-publish-root
+  labels:
+    {{- include "stepca.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "stepca.fullname" . }}-publish-root
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "stepca.fullname" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

@@ -41,7 +41,7 @@ curl -sfL https://get.k3s.io | K3S_URL=https://100.117.159.127:6443 K3S_TOKEN=<t
 
 `K3S_URL` pointe sur l'IP Tailscale du master.
 
-**Même version de k3s partout.** Un worker ne doit jamais être plus récent que le master (kubelet plus récent que l'API server : non supporté, erreurs `podcertificaterequests ... forbidden` dans `journalctl -u k3s-agent`). `curl | sh` installe la dernière version : fixer `INSTALL_K3S_VERSION` sur toutes les machines (version actuelle des workers : `v1.37.2+k3s1`).
+**Même version de k3s partout.** Un worker ne doit jamais être plus récent que le master (kubelet plus récent que l'API server : non supporté, erreurs `podcertificaterequests ... forbidden` dans `journalctl -u k3s-agent`). `curl | sh` installe la dernière version : fixer `INSTALL_K3S_VERSION` sur toutes les machines (version actuelle du master : `v1.37.3+k3s1`).
 
 **Lier k3s à Tailscale.** [`config-ubuntu.sh`](../src/config-ubuntu.sh) (ou le playbook Ansible) pose un drop-in systemd `PartOf=tailscaled.service` sur `k3s` et `k3s-agent` : voir « Flannel après un redémarrage de Tailscale » ci-dessous.
 
@@ -64,13 +64,62 @@ ip -d link show flannel.1        # "local 100.x.x.x dev tailscale0"
 kubectl logs -n <ns> <pod>       # doit marcher sur un pod de chaque nœud
 ```
 
-## Actions en attente sur `kube` (master)
+## AppArmor : signaux bloqués dans les conteneurs
 
-Constatées le 06/12/2026, non faites faute d'accès à la machine :
+Sur les nœuds au noyau Ubuntu récent (`kube` en 7.0.0-42, `kbs` en 7.0.0-43), le profil AppArmor `cri-containerd.apparmor.d` **interdit à un conteneur d'envoyer un signal à ses propres processus** (`kill: Permission denied`, même en root). `ntiers-lilian` (7.0.0-30) n'est pas touché... jusqu'à sa prochaine mise à jour du noyau. Constaté le 06/12/2026 ; la mise à jour de k3s (v1.37.3, containerd 2.3.7) **ne corrige pas** le problème : c'est le noyau qui compte, pas la version de k3s.
 
-1. **Mettre k3s à jour** à la version des workers : `curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.2+k3s1 sh -`. Le master est en `v1.36.5+k3s1` (containerd 2.3.4), les workers en `v1.37.2`. Sur Ubuntu 26.04 (AppArmor 5), le profil `cri-containerd.apparmor.d` de cette version **interdit à un conteneur d'envoyer un signal à ses propres processus** (`kill: Permission denied`, même en root). Test : `kubectl run t --rm -it --restart=Never --image=busybox:1.36 --overrides='{"spec":{"nodeName":"kube"}}' -- sh -c 'sleep 9 & kill $! && echo OK'`.
-2. Une fois `OK` obtenu, **retirer le contournement** `appArmorProfile: Unconfined` de [`values/storage/mongodb/values.yaml`](../src/kubernetes/values/storage/mongodb/values.yaml) et réappliquer son helmfile.
-3. Poser le drop-in Tailscale (relancer `config-ubuntu.sh` ou le playbook Ansible).
+Test sur un nœud :
+
+```bash
+kubectl run t --rm -it --restart=Never --image=busybox:1.36 --overrides='{"spec":{"nodeName":"kube"}}' -- sh -c 'sleep 9 & kill $! && echo OK'
+```
+
+Conséquence : un logiciel qui arrête ou recharge ses processus fils par signal échoue. Cas connu : l'init Bitnami de MongoDB, qui ne peut pas stopper son `mongod` temporaire, donc le replicaset n'est jamais initialisé. Contournement actuel : `appArmorProfile: Unconfined` sur les pods concernés (voir [`values/storage/mongodb/values.yaml`](../src/kubernetes/values/storage/mongodb/values.yaml)). À appliquer à tout pod qui présente ce symptôme, en attendant un correctif du profil côté Ubuntu ou containerd.
+
+Les workers doivent aussi rester à la même version de k3s que le master (`ntiers-lilian` est encore en v1.37.2+k3s1).
+
+## Horloges des nœuds
+
+Les certificats (webhook cert-manager, StepCA, ACME) sont datés par le nœud qui les émet et vérifiés par un autre : **un nœud en retard voit les certificats des autres « pas encore valides »**. Constaté le 06/12/2026 : `kube` avait 16 min 30 de retard, d'où `x509: certificate has expired or is not yet valid: current time ... is before ...` à l'installation de cert-manager (job `cert-manager-startupapicheck` en erreur) et des `<invalid> ago` dans `kubectl get events`.
+
+Comparer les horloges :
+
+```bash
+for n in kube kbs ntiers-lilian; do kubectl run clk-$n --rm -i --restart=Never --image=busybox:1.36 \
+  --overrides="{\"spec\":{\"nodeName\":\"$n\"}}" --command -- date -u +%T; done; date -u +%T
+```
+
+Corriger sur le nœud en écart (NTP via systemd-timesyncd, déjà le défaut sur Ubuntu) :
+
+```bash
+sudo timedatectl set-ntp true
+sudo systemctl restart systemd-timesyncd
+timedatectl            # "System clock synchronized: yes"
+```
+
+Si la synchronisation ne se fait pas (UDP 123 bloqué par le réseau), le noter ici : il faudra un serveur NTP joignable par le tailnet.
+
+## Nœud sans client NFS
+
+Tout nœud doit avoir passé [`config-ubuntu.sh`](../src/config-ubuntu.sh) (ou le playbook Ansible) **avant** de rejoindre le cluster : il installe notamment `nfs-common`, sans lequel le kubelet ne peut pas monter les volumes NFS (Apache statique, php-fpm). Symptôme : pod bloqué en `Init:0/1` ou `ContainerCreating`, avec dans `kubectl describe pod` :
+
+```
+MountVolume.SetUp failed ... mount: ... bad option; ... you might need a /sbin/mount.<type> helper program.
+```
+
+Constaté le 06/12/2026 sur `kbs` et `kube` (corrigé en installant `nfs-common`). Dépannage rapide si un nœud n'est pas encore prêt : les charts `php-fpm` et `apache-static` acceptent une valeur `affinity` pour l'exclure temporairement.
+
+## Release en échec que `helmfile apply` ne retente pas
+
+Si la première installation d'une release échoue (webhook indisponible, délai dépassé...), Helm l'enregistre en `failed` avec le manifeste voulu. Au `helmfile apply` suivant, helm-diff ne voit aucune différence et **la release n'est pas réappliquée**, sans message d'erreur. Repérer avec `helm list -A --failed`, puis forcer :
+
+```bash
+helmfile -f src/kubernetes/helmfiles/<catégorie>/<service>/helmfile.yaml sync
+```
+
+## StatefulSet bloqué sur un pod jamais prêt
+
+Avec la stratégie `RollingUpdate` par défaut, un StatefulSet **ne remplace pas un pod qui n'a jamais été prêt** : après un `helmfile apply` qui corrige un pod défaillant, le pod reste sur l'ancienne révision et l'apply attend jusqu'au délai (`wait: true`). Comparer `kubectl get sts <nom> -o jsonpath='{.status.updateRevision}'` et le label `controller-revision-hash` du pod ; s'ils diffèrent, supprimer le pod (`kubectl delete pod <nom>-0`) : il est recréé dans la bonne révision.
 
 ## Symptômes d'un réseau inter-nœuds cassé
 

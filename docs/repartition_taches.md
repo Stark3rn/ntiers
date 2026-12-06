@@ -13,7 +13,7 @@
 | Core Web Application | PHP Web App    | web.*        | Lilian   |
 | OIDC                 | Keycloak       | kclk.*       | Alain    |
 | OIDC                 | Django captcha | captcha.*    | Alain    |
-| Storage              | HA Proxy       | hap.*        | Lilian   |
+| Storage              | HA Proxy       | hap-mongo.*, hap-redis.* | Lilian   |
 | Storage              | Redis          | rd.*         | Lilian   |
 | Storage              | MongoDB        | mdb.*        | Lilian   |
 | Mail Service         | Postfix        | post.*       | Alain    |

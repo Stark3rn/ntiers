@@ -16,6 +16,10 @@ spec:
       annotations:
         checksum/content: {{ .Values.files | toYaml | sha256sum }}
     spec:
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       initContainers:
         - name: seed-content
           image: "{{ .Values.seedImage.repository }}:{{ .Values.seedImage.tag }}"

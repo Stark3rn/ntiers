@@ -34,8 +34,9 @@ Deux familles d'adresses :
 | `php`                  | 10.43.89.247                    | 9000         | Service `php-fpm`              | `values/core-web/php-fpm`                  |
 | `apache`               | 10.43.189.143                   | 80           | Service `apache`               | `values/static-web/apache`                 |
 | `nfsd`                 | 10.43.26.41                     | 2049         | Service `nfs-server`           | `values/static-web/nfs-server`             |
-| `hap`                  | 10.43.39.92                     | 27017, 6379  | Service `haproxy`              | `values/storage/haproxy`                   |
-| `mdb`                  | 10.43.39.92                     | 27017        | HAProxy (voir ci-dessous)      | `values/storage/haproxy`                   |
+| `hap-mongo`            | 10.43.39.94                     | 27017        | Service `haproxy-mongodb`      | `values/storage/haproxy-mongodb`           |
+| `mdb`                  | 10.43.39.94                     | 27017        | HAProxy MongoDB (voir ci-dessous) | `values/storage/haproxy-mongodb`        |
+| `hap-redis`            | 10.43.39.93                     | 6379         | Service `haproxy-redis`        | `values/storage/haproxy-redis`             |
 | `rd`                   | 10.43.161.29                    | 6379         | Service `redis-master`         | `values/storage/redis` (`master.service`)  |
 | `elastic`              | 10.43.216.100                   | 9200         | Service `elasticsearch`        | `values/elk/elasticsearch`                 |
 | `log`                  | 10.43.216.135                   | 5044, 5514, 8080 | Service `logstash`         | `values/elk/logstash`                      |
@@ -61,10 +62,10 @@ Noms ajoutés, absents du tableau de répartition : `php` (`web.*` est pris par 
 | Appelant   | Appelé                  | Nom utilisé                | Configuré dans                             |
 |:-----------|:------------------------|:---------------------------|:-------------------------------------------|
 | `nginx-lb` | `php-fpm`               | `php.riz-goler.fr:9000`    | `values/core-web/nginx-lb` (`phpFpm.host`) |
-| `php-fpm`  | HAProxy (Redis)         | `hap.riz-goler.fr:6379`    | `values/core-web/php-fpm` (`REDIS_HOST`)   |
-| `php-fpm`  | HAProxy (MongoDB)       | `hap.riz-goler.fr:27017`   | `values/core-web/php-fpm` (`MONGODB_URI`)  |
+| `php-fpm`  | HAProxy (Redis)         | `hap-redis.riz-goler.fr:6379` | `values/core-web/php-fpm` (`REDIS_HOST`)   |
+| `php-fpm`  | HAProxy (MongoDB)       | `hap-mongo.riz-goler.fr:27017` | `values/core-web/php-fpm` (`MONGODB_URI`)  |
 | `php-fpm`  | contenu statique        | `nfs.riz-goler.fr`         | `values/core-web/php-fpm` (`STATIC_BASE_URL`) |
-| HAProxy    | Redis                   | `rd.riz-goler.fr:6379`     | `values/storage/haproxy` (`be_redis`)      |
+| HAProxy Redis | Redis                | `rd.riz-goler.fr:6379`     | `values/storage/haproxy-redis` (`be_redis`) |
 | Logstash, Kibana | Elasticsearch     | `elastic.riz-goler.fr:9200` | `values/elk/{logstash,kibana}` (`elasticsearch.url`) |
 | Wazuh (Filebeat) | Logstash          | `log.riz-goler.fr:5044`    | `values/security/wazuh` (`filebeat.logstashHost`) |
 | CronJob `trivy-scan` | Trivy, Logstash | `trivy.riz-goler.fr:4954`, `log.riz-goler.fr:8080` | `values/security/trivy` (`scan.*`) |
@@ -82,7 +83,7 @@ Noms ajoutés, absents du tableau de répartition : `php` (`web.*` est pris par 
 1. **CoreDNS -> BIND** : la directive `forward` n'accepte qu'une IP.
 2. **Montage NFS d'Apache** : le kubelet monte le volume depuis l'hôte du nœud, dont le résolveur ne passe pas par BIND. Le PV utilise l'IP `10.43.26.41`. À remplacer par `nfsd.riz-goler.fr` quand le split DNS Tailscale sera en place sur les nœuds.
 3. **HAProxy -> pods MongoDB** : les membres du replicaset sont des pods d'un StatefulSet (`mongodb-N.mongodb-headless...`). Leur IP est éphémère et leur identité est un nom Kubernetes que MongoDB utilise en interne. Ils ne peuvent pas être figés.
-4. **`mdb`** : MongoDB n'a pas de Service non-headless, donc `mdb` pointe sur HAProxy:27017, par lequel passe tout le trafic MongoDB.
+4. **`mdb`** : MongoDB n'a pas de Service non-headless, donc `mdb` pointe sur le HAProxy MongoDB (`hap-mongo`), par lequel passe tout le trafic MongoDB.
 
 ## Ajouter ou modifier un service
 

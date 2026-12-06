@@ -89,7 +89,7 @@ zone:
   name: riz-goler.fr
   adminEmail: admin.riz-goler.fr
   ttl: 300
-  serial: 2026120604   # à incrémenter à chaque modification (YYYYMMDDNN)
+  serial: 2026120701   # à incrémenter à chaque modification (YYYYMMDDNN)
   records:
     - comment: "MX du domaine riz-goler.fr vers Postfix"
       name: "@"
@@ -126,11 +126,13 @@ zone:
     - name: nfsd           # serveur NFS, port 2049 (nom ajouté)
       value: 10.43.26.41
 
-    - comment: "Storage (ClusterIP). mdb = HAProxy:27017, il n'existe pas de Service MongoDB non-headless"
-      name: hap
-      value: 10.43.39.92
+    - comment: "Storage (ClusterIP). Un HAProxy par base. mdb = HAProxy MongoDB (pas de Service MongoDB non-headless)"
+      name: hap-mongo      # haproxy-mongodb
+      value: 10.43.39.94
     - name: mdb
-      value: 10.43.39.92
+      value: 10.43.39.94
+    - name: hap-redis      # haproxy-redis
+      value: 10.43.39.93
     - name: rd             # redis-master
       value: 10.43.161.29
 

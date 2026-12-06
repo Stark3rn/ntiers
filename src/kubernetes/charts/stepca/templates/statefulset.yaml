@@ -15,6 +15,9 @@ spec:
       labels:
         {{- include "stepca.selectorLabels" . | nindent 8 }}
     spec:
+      {{- if .Values.publishRoot.enabled }}
+      serviceAccountName: {{ include "stepca.fullname" . }}
+      {{- end }}
       securityContext:
         fsGroup: 1000
       containers:
@@ -43,6 +46,47 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /home/step
+        {{- if .Values.publishRoot.enabled }}
+        # Publie certs/root_ca.crt dans le ConfigMap {{ .Values.publishRoot.configMapName }}
+        # (création ou mise à jour), puis le republie toutes les heures. Prêt
+        # seulement une fois publié : `wait` du helmfile garantit que le
+        # ConfigMap existe avant le ClusterIssuer.
+        - name: publish-root
+          image: {{ .Values.publishRoot.image }}
+          securityContext:
+            runAsUser: 1000
+          env:
+            - { name: CM, value: {{ .Values.publishRoot.configMapName | quote }} }
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              CRT=/home/step/certs/root_ca.crt
+              SA=/var/run/secrets/kubernetes.io/serviceaccount
+              API="https://kubernetes.default.svc/api/v1/namespaces/$(cat $SA/namespace)/configmaps"
+              until [ -s "$CRT" ]; do echo "attente de $CRT"; sleep 3; done
+              while true; do
+                PEM=$(awk '{printf "%s\\n", $0}' "$CRT")
+                BODY=$(printf '{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"%s"},"data":{"ca.crt":"%s"}}' "$CM" "$PEM")
+                AUTH="Authorization: Bearer $(cat $SA/token)"
+                code=$(curl -s -o /dev/null -w '%{http_code}' --cacert $SA/ca.crt -H "$AUTH" -H 'Content-Type: application/json' -X PUT "$API/$CM" -d "$BODY")
+                if [ "$code" = 404 ]; then
+                  code=$(curl -s -o /dev/null -w '%{http_code}' --cacert $SA/ca.crt -H "$AUTH" -H 'Content-Type: application/json' -X POST "$API" -d "$BODY")
+                fi
+                case "$code" in 2*) echo "racine publiée dans $CM"; touch /tmp/published ;; *) echo "échec publication ($code)" ;; esac
+                [ -f /tmp/published ] && sleep 3600 || sleep 10
+              done
+          readinessProbe:
+            exec:
+              command: ["test", "-f", "/tmp/published"]
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 5m, memory: 16Mi }
+            limits: { memory: 32Mi }
+          volumeMounts:
+            - name: data
+              mountPath: /home/step
+              readOnly: true
+        {{- end }}
   volumeClaimTemplates:
     - metadata:
         name: data

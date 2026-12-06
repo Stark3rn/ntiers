@@ -29,7 +29,7 @@ Le hostPort 53 de BIND est restreint à l'IP Tailscale de `kube` (`hostPort.host
 
 ## Storage
 
-MongoDB (replicaset, 2 nœuds + 1 arbitre) et Redis (1 master + 2 replicas) sont exposés en interne au cluster via un **HAProxy** qui fait office de load balancer TCP devant les deux - cf. [`values/storage/haproxy/values.yaml`](values/storage/haproxy/values.yaml) pour le détail des frontends/backends, et les limites de ce type de LB face à des bases répliquées (pas de détection du primary).
+MongoDB (replicaset, 2 nœuds + 1 arbitre) et Redis (1 master + 2 replicas) sont exposés en interne au cluster via **deux HAProxy**, un par base, qui font office de load balancer TCP : `haproxy-mongodb` (`hap-mongo.riz-goler.fr:27017`, alias `mdb`) et `haproxy-redis` (`hap-redis.riz-goler.fr:6379`) - cf. [`values/storage/haproxy-mongodb`](values/storage/haproxy-mongodb/values.yaml) et [`values/storage/haproxy-redis`](values/storage/haproxy-redis/values.yaml) pour le détail des frontends/backends, et les limites de ce type de LB face à des bases répliquées (pas de détection du primary).
 
 ## Static Web Server
 
@@ -47,7 +47,9 @@ Cause fréquente : `Failed to resolve server ...`. Le kubelet monte depuis l'hô
 
 ## Core Web Application
 
-NGINX LB (`nginx-lb`) termine le HTTP et forwarde tout en FastCGI vers l'application PHP-FPM (`php-fpm`), qui accède à Redis/MongoDB via le HAProxy de la catégorie storage. Image PHP à construire depuis [`src/docker/php-fpm/`](../docker/php-fpm/), c'est l'app **riz-goler** : un site de blagues sans compte. La page "à propos" et les images vivent côté static-web.
+NGINX LB (`nginx-lb`) termine le HTTP et forwarde tout en FastCGI vers l'application PHP-FPM (`php-fpm`), qui accède à Redis/MongoDB via les HAProxy `hap-redis` et `hap-mongo` de la catégorie storage. Image PHP à construire depuis [`src/docker/php-fpm/`](../docker/php-fpm/), c'est l'app **riz-goler** : un site de blagues et de memes, sans compte. La page "à propos" et les images vivent côté static-web.
+
+**Memes** (`/memes`) : php-fpm monte le partage NFS du site statique (PV `php-fpm-nfs-pv`, `nfs.enabled` dans ses values) et écrit chaque image envoyée dans `memes/` (créé par l'initContainer `memes-dir`, propriétaire `www-data`). Apache la sert ensuite sous `https://nfs.riz-goler.fr/memes/<fichier>` ; titre, pseudo et nom de fichier vont dans la collection MongoDB `memes`. Limites : 8 Mo par image (PHP, `uploads.ini` de l'image), 10 Mo par requête (`client_max_body_size` de nginx-lb), JPEG/PNG/GIF/WebP vérifiés sur le contenu, nom de fichier aléatoire.
 
 NGINX n'a pas de copie du code applicatif : tout est forwardé en FastCGI vers un front controller unique (`/app/public/index.php`), c'est l'app PHP qui route selon `REQUEST_URI`.
 
@@ -82,7 +84,17 @@ Namespace `security`, trois charts locaux :
 
 - [`trivy`](charts/trivy) : serveur Trivy (`trivy.riz-goler.fr:4954`, Secret `trivy-token`) + CronJob nocturne qui scanne `scan.images` et envoie les rapports à Logstash. **Tenir la liste à jour** avec les images déployées.
 - [`wazuh`](charts/wazuh) : Wazuh manager seul (`wzh.riz-goler.fr` : `1514` agents, `1515` enrôlement, `55000` API, Secret `wazuh-credentials`). Pas d'indexer ni de dashboard Wazuh : un sidecar Filebeat envoie `alerts.json` à Logstash. Le Filebeat intégré à l'image logge des erreurs vers `wazuh.indexer`, sans impact.
-- [`stepca`](charts/stepca) : CA interne avec provisioner ACME (`https://ca.riz-goler.fr:9000/acme/acme/directory`). **Sauvegarder** le PVC `data-stepca-0` et le Secret `stepca-secrets` (clé racine et son mot de passe).
+- [`stepca`](charts/stepca) : CA interne avec provisioner ACME (`https://ca.riz-goler.fr:9000/acme/acme/directory`). Un sidecar `publish-root` copie le certificat racine dans le ConfigMap `security/stepca-root`. **Sauvegarder** le PVC `data-stepca-0` et le Secret `stepca-secrets` (clé racine et son mot de passe).
+
+### HTTPS (web, nfs)
+
+`web.riz-goler.fr` et `nfs.riz-goler.fr` sont en HTTPS, avec des certificats signés par StepCA :
+
+1. [`cert-manager`](helmfiles/security/cert-manager/helmfile.yaml) (chart jetstack, namespace `cert-manager`) ;
+2. [`stepca-issuer`](charts/stepca-issuer) : ClusterIssuer ACME `stepca`, qui lit la racine dans `security/stepca-root` (l'apply échoue avec un message clair si stepca n'a pas encore publié sa racine) ; défi `http-01` servi par Traefik ;
+3. dans les charts `nginx-lb` et `apache-static`, `ingress.tls.enabled: true` ajoute l'annotation `cert-manager.io/cluster-issuer`, la section `tls` (Secret `<release>-tls`, renouvelé automatiquement) et un second Ingress `-http` qui redirige le port 80 vers HTTPS (Middleware Traefik `redirectScheme`).
+
+Les certificats StepCA durent 24 h ; cert-manager les renouvelle seul. Pour que les navigateurs les acceptent, installer la racine sur les postes : [docs/acces-postes.md](../../docs/acces-postes.md#https--faire-confiance-à-la-ca-du-cluster). Si une release reste en `failed` après un premier échec (ex. webhook cert-manager pas prêt), `helmfile apply` ne la retente pas : `helmfile ... sync` (cf. [docs/k3s-cluster.md](../../docs/k3s-cluster.md)).
 
 Raccorder une machine (agents Wazuh, Filebeat, rsyslog, client Trivy, certificats StepCA) et lire les mots de passe : [docs/elk-securite.md](../../docs/elk-securite.md).
 

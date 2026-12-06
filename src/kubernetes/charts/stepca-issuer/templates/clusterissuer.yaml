@@ -1,0 +1,23 @@
+{{- $cm := lookup "v1" "ConfigMap" .Values.rootConfigMap.namespace .Values.rootConfigMap.name }}
+{{- $root := dig "data" "ca.crt" "" ($cm | default dict) }}
+{{- if not $root }}
+{{- fail (printf "ConfigMap %s/%s introuvable ou vide : déployer stepca (helmfiles/security/stepca) et attendre que son sidecar publish-root soit prêt." .Values.rootConfigMap.namespace .Values.rootConfigMap.name) }}
+{{- end }}
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ .Values.name }}
+  labels:
+    app.kubernetes.io/name: {{ .Chart.Name }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  acme:
+    server: {{ .Values.acmeServer }}
+    caBundle: {{ $root | b64enc }}
+    privateKeySecretRef:
+      name: {{ .Values.name }}-acme-account
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: {{ .Values.ingressClassName }}

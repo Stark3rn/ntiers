@@ -1,0 +1,13 @@
+name: stepca
+
+# Annuaire ACME de StepCA (provisioner "acme"), par son nom BIND.
+acmeServer: https://ca.riz-goler.fr:9000/acme/acme/directory
+
+# ConfigMap publié par le sidecar publish-root du chart stepca : la racine sert
+# à cert-manager pour vérifier le certificat HTTPS de StepCA lui-même.
+rootConfigMap:
+  namespace: security
+  name: stepca-root
+
+# Défi http-01 servi par Traefik (port 80 des nœuds).
+ingressClassName: traefik

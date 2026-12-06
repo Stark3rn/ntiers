@@ -1,8 +1,8 @@
 releases:
-  - name: haproxy
+  - name: haproxy-mongodb
     namespace: storage
     createNamespace: true
     chart: oci://registry-1.docker.io/bitnamicharts/haproxy
     version: 4.2.17
     values:
-      - ../../../values/storage/haproxy/values.yaml
+      - ../../../values/storage/haproxy-mongodb/values.yaml

@@ -11,4 +11,16 @@ service:
 
 env: []
 
+# Partage NFS du site statique (memes envoyés par les visiteurs).
+nfs:
+  enabled: false
+  server: ""          # IP du nfs-server (le kubelet monte depuis l'hôte : pas de nom)
+  path: /
+  mountPath: /srv/static
+  memesSubdir: memes
+  uid: 82             # www-data dans l'image php:*-alpine
+  initImage: busybox:1.37
+
 resources: {}
+
+affinity: {}
