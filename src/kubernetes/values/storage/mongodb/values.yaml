@@ -32,3 +32,17 @@ livenessProbe:
   timeoutSeconds: 15
 readinessProbe:
   timeoutSeconds: 15
+
+# TEMPORAIRE : sur le nœud `kube` (k3s v1.36.5 / containerd 2.3.4, Ubuntu 26.04,
+# AppArmor 5), le profil cri-containerd.apparmor.d interdit à un conteneur
+# d'envoyer un signal à ses propres processus. Le script d'init Bitnami ne peut
+# alors pas arrêter son mongod (`kill: Permission denied`) et le replicaset
+# n'est jamais initialisé. À retirer une fois k3s mis à jour sur `kube`
+# (cf. docs/k3s-cluster.md, « Version de k3s et AppArmor »).
+podSecurityContext:
+  appArmorProfile:
+    type: Unconfined
+arbiter:
+  podSecurityContext:
+    appArmorProfile:
+      type: Unconfined

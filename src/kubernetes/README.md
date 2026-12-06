@@ -72,7 +72,8 @@ Namespace `elk`, trois charts locaux : [`elasticsearch`](charts/elasticsearch) (
 
 - Logstash (`log.riz-goler.fr`) : beats `5044`, syslog `5514` TCP/UDP, HTTP `8080` (rapports Trivy). Index `riz-<beats|syslog|wazuh|trivy>-AAAA.MM.JJ`.
 - Kibana : `http://kiba.riz-goler.fr` (ingress Traefik), utilisateur `elastic`. Créer une *Data view* `riz-*` (champ temps `@timestamp`).
-- Les utilisateurs internes (`kibana_system`, `logstash_internal` + rôle `logstash_writer`) sont configurés par un initContainer de Kibana / Logstash, idempotent, à chaque démarrage du pod.
+- Les utilisateurs internes (`kibana_system`, `logstash_internal` + rôle `logstash_writer`) sont configurés par un initContainer de Kibana / Logstash, idempotent, à chaque démarrage du pod. Celui de Logstash pose aussi les index templates de `indexTemplates` (dont `riz-trivy` : scores CVSS en `float`, sinon conflits de mapping et rapports rejetés). Un template ne s'applique qu'aux index créés après lui.
+- Logstash : 2Gi de limite mémoire, les rapports Trivy (plusieurs Mo) le faisaient tuer (`OOMKilled`) à 1Gi.
 - Les nœuds doivent accepter `vm.max_map_count=262144` : un initContainer privilégié le fixe (désactivable : `sysctlInitContainer.enabled`).
 
 ## Sécurité

@@ -41,6 +41,11 @@ spec:
               echo; echo "Utilisateur $LOGSTASH_USER"
               curl -sf -u "$AUTH" -X PUT -H "$H" "$ES/_security/user/$LOGSTASH_USER" \
                 -d "{\"password\":\"${LOGSTASH_PASSWORD}\",\"roles\":[\"logstash_writer\"]}"
+              {{- range $name, $tpl := .Values.indexTemplates }}
+              echo; echo "Index template {{ $name }}"
+              curl -sf -u "$AUTH" -X PUT -H "$H" "$ES/_index_template/{{ $name }}" \
+                -d {{ $tpl | toJson | squote }}
+              {{- end }}
               echo; echo OK
       containers:
         - name: logstash
@@ -58,10 +63,11 @@ spec:
             - name: LOGSTASH_PASSWORD
               valueFrom:
                 secretKeyRef: { name: {{ .Values.elasticsearch.credentialsSecret }}, key: LOGSTASH_PASSWORD }
+          # Le port beats n'ouvre qu'une fois le pipeline démarré : meilleur signal
+          # que l'API 9600 (qui répond vide sur certaines versions 8.x).
           readinessProbe:
-            httpGet:
-              path: /
-              port: api
+            tcpSocket:
+              port: beats
             initialDelaySeconds: 30
             periodSeconds: 10
           resources:

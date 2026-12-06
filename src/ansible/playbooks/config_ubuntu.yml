@@ -71,7 +71,27 @@
         - tailscale_authkey | length == 0
         - tailscale_status.rc != 0 or 'Logged out' in tailscale_status.stdout
 
+    - name: Lier k3s / k3s-agent au cycle de vie de tailscaled
+      # Si tailscaled redémarre, Flannel recrée flannel.1 avec une nouvelle MAC
+      # sans republier ses routes : le réseau des pods entre nœuds est coupé
+      # jusqu'au redémarrage de k3s. PartOf= le fait redémarrer avec tailscaled
+      # (sans tuer les pods). Sans effet tant que k3s n'est pas installé.
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ item }}.service.d/10-tailscale.conf"
+        mode: "0644"
+        content: |
+          [Unit]
+          After=tailscaled.service
+          Wants=tailscaled.service
+          PartOf=tailscaled.service
+      loop: [k3s, k3s-agent]
+      notify: Reload systemd
+
   handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+
     - name: Restart ssh
       ansible.builtin.systemd:
         name: ssh
