@@ -1,4 +1,6 @@
-javaOpts: "-Xms512m -Xmx512m"
+# Les rapports Trivy (plusieurs Mo, éclatés par `split`) consomment beaucoup de
+# mémoire hors tas (buffers Netty de l'input http) : 1Gi -> OOMKilled.
+javaOpts: "-Xms768m -Xmx768m"
 
 elasticsearch:
   url: http://elastic.riz-goler.fr:9200
@@ -6,6 +8,21 @@ elasticsearch:
 
 service:
   clusterIP: 10.43.216.135   # log.riz-goler.fr
+
+# Rapports Trivy : sans template, le 1er rapport fige les scores CVSS en `long`
+# (7) et tous ceux qui contiennent 7.5 sont rejetés (400, conflit de mapping).
+indexTemplates:
+  riz-trivy:
+    index_patterns: ["riz-trivy-*"]
+    template:
+      settings:
+        number_of_replicas: 0
+        index.mapping.total_fields.limit: 5000
+      mappings:
+        dynamic_templates:
+          - scores:
+              match: "*Score"
+              mapping: { type: float }
 
 # Entrées et routage vers l'index riz-<target>-AAAA.MM.JJ (output fixé par le chart).
 pipeline: |
@@ -45,6 +62,6 @@ pipeline: |
 resources:
   requests:
     cpu: 250m
-    memory: 1Gi
+    memory: 1536Mi
   limits:
-    memory: 1Gi
+    memory: 2Gi

@@ -16,6 +16,10 @@ elasticsearch:
 setup:
   image: curlimages/curl:8.10.1
 
+# Index templates posés dans Elasticsearch par l'initContainer (nom -> corps
+# de PUT _index_template/<nom>).
+indexTemplates: {}
+
 service:
   clusterIP: ""
 
