@@ -31,6 +31,11 @@ spec:
               value: {{ .Values.myNetworks | quote }}
             - name: POSTFIX_smtpd_recipient_restrictions
               value: "permit_mynetworks, reject_unauth_destination"
+            # Journal de Postfix directement sur la sortie standard (postlogd),
+            # sans rsyslog : sur les nœuds au noyau récent, AppArmor empêche
+            # rsyslog de démarrer (cf. docs/k3s-cluster.md). Collecté par filebeat.
+            - name: POSTFIX_maillog_file
+              value: /dev/stdout
           ports:
             - name: smtp
               containerPort: 25
