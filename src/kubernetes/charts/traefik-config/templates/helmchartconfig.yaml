@@ -1,0 +1,11 @@
+# k3s fusionne ces valeurs avec celles du chart Traefik qu'il déploie.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    deployment:
+      podAnnotations:
+        linkerd.io/inject: {{ .Values.linkerdInject }}

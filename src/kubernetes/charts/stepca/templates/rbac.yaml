@@ -1,4 +1,4 @@
-{{- if .Values.publishRoot.enabled }}
+{{- if or .Values.publishRoot.enabled .Values.linkerdIssuer.enabled }}
 # Le sidecar publish-root écrit le certificat racine de la CA dans un ConfigMap
 # (lu par le ClusterIssuer cert-manager et téléchargeable pour les postes).
 apiVersion: v1
@@ -7,6 +7,7 @@ metadata:
   name: {{ include "stepca.fullname" . }}
   labels:
     {{- include "stepca.labels" . | nindent 4 }}
+{{- if .Values.publishRoot.enabled }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -33,6 +34,50 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: {{ include "stepca.fullname" . }}-publish-root
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "stepca.fullname" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- end }}
+{{- if .Values.linkerdIssuer.enabled }}
+---
+# Droits du sidecar linkerd-issuer dans le namespace du mesh.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "stepca.fullname" . }}-linkerd-issuer
+  namespace: {{ .Values.linkerdIssuer.namespace }}
+  labels:
+    {{- include "stepca.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets", "configmaps"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames:
+      - {{ .Values.linkerdIssuer.secretName | quote }}
+      {{- range .Values.linkerdIssuer.webhooks }}
+      - {{ printf "%s-k8s-tls" . | quote }}
+      {{- end }}
+    verbs: ["get", "update"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["linkerd-identity-trust-roots"]
+    verbs: ["get", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "stepca.fullname" . }}-linkerd-issuer
+  namespace: {{ .Values.linkerdIssuer.namespace }}
+  labels:
+    {{- include "stepca.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "stepca.fullname" . }}-linkerd-issuer
 subjects:
   - kind: ServiceAccount
     name: {{ include "stepca.fullname" . }}

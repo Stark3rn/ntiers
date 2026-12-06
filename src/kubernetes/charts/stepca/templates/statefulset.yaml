@@ -12,10 +12,14 @@ spec:
       {{- include "stepca.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      annotations:
+        # Hors mesh : StepCA émet la CA de Linkerd, il ne doit pas dépendre de
+        # Linkerd pour démarrer. Ses clients lui parlent en HTTPS natif.
+        linkerd.io/inject: disabled
       labels:
         {{- include "stepca.selectorLabels" . | nindent 8 }}
     spec:
-      {{- if .Values.publishRoot.enabled }}
+      {{- if or .Values.publishRoot.enabled .Values.linkerdIssuer.enabled }}
       serviceAccountName: {{ include "stepca.fullname" . }}
       {{- end }}
       securityContext:
@@ -82,6 +86,100 @@ spec:
           resources:
             requests: { cpu: 5m, memory: 16Mi }
             limits: { memory: 32Mi }
+          volumeMounts:
+            - name: data
+              mountPath: /home/step
+              readOnly: true
+        {{- end }}
+        {{- if .Values.linkerdIssuer.enabled }}
+        # CA émettrice de Linkerd (mTLS entre pods), signée par la racine StepCA
+        # (la racine a pathlen 1 : la CA Linkerd est sœur de l'intermédiaire de
+        # StepCA). Publiée dans {{ .Values.linkerdIssuer.namespace }} : Secret
+        # {{ .Values.linkerdIssuer.secretName }} (tls.crt/tls.key/ca.crt) et
+        # ConfigMap linkerd-identity-trust-roots (racine). Régénérée {{ .Values.linkerdIssuer.renewBefore }}
+        # avant expiration ; Linkerd recharge le Secret à chaud.
+        - name: linkerd-issuer
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          env:
+            - { name: NS, value: {{ .Values.linkerdIssuer.namespace | quote }} }
+            - { name: SECRET, value: {{ .Values.linkerdIssuer.secretName | quote }} }
+            - { name: VALIDITY, value: {{ .Values.linkerdIssuer.validity | quote }} }
+            - { name: RENEW_BEFORE, value: {{ .Values.linkerdIssuer.renewBefore | quote }} }
+            - { name: WEBHOOKS, value: {{ join " " .Values.linkerdIssuer.webhooks | quote }} }
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              S=/home/step; W=/tmp/linkerd; mkdir -p $W
+              SA=/var/run/secrets/kubernetes.io/serviceaccount
+              API="https://kubernetes.default.svc/api/v1/namespaces/$NS"
+              k() { curl -s -o $W/resp -w '%{http_code}' --cacert $SA/ca.crt -H "Authorization: Bearer $(cat $SA/token)" -H 'Content-Type: application/json' "$@"; }
+              # PUT, ou POST si l'objet n'existe pas encore.
+              put() { code=$(k -X PUT "$API/$1/$2" -d "$3"); [ "$code" = 404 ] && code=$(k -X POST "$API/$1" -d "$3"); echo "$code"; }
+              b64() { base64 "$1" | tr -d '\n'; }
+              pem() { awk '{printf "%s\\n", $0}' "$1"; }
+              until [ -s $S/certs/root_ca.crt ] && [ -s $S/secrets/root_ca_key ]; do sleep 3; done
+              while true; do
+                ok=1
+                # 1. Certificat actuel : à (re)générer s'il manque ou expire bientôt.
+                code=$(k "$API/secrets/$SECRET")
+                if [ "$code" = 200 ]; then
+                  sed -n 's/.*"tls.crt": *"\([^"]*\)".*/\1/p' $W/resp | base64 -d > $W/current.crt 2>/dev/null
+                fi
+                if [ "$code" = 200 ] && [ -s $W/current.crt ] && ! step certificate needs-renewal $W/current.crt --expires-in "$RENEW_BEFORE" >/dev/null 2>&1; then
+                  :
+                elif [ "$code" = 200 ] || [ "$code" = 404 ]; then
+                  echo "génération de la CA émettrice Linkerd ($VALIDITY)"
+                  rm -f $W/issuer.crt $W/issuer.key
+                  step certificate create identity.linkerd.cluster.local $W/issuer.crt $W/issuer.key \
+                    --profile intermediate-ca --kty EC --crv P-256 --not-after "$VALIDITY" \
+                    --ca $S/certs/root_ca.crt --ca-key $S/secrets/root_ca_key \
+                    --ca-password-file $S/secrets/password --no-password --insecure --force >/dev/null 2>&1
+                  BODY=$(printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"%s"},"type":"kubernetes.io/tls","data":{"tls.crt":"%s","tls.key":"%s","ca.crt":"%s"}}' \
+                    "$SECRET" "$(b64 $W/issuer.crt)" "$(b64 $W/issuer.key)" "$(b64 $S/certs/root_ca.crt)")
+                  rm -f $W/issuer.key
+                  code=$(put secrets "$SECRET" "$BODY")
+                  case "$code" in 2*) echo "Secret $NS/$SECRET publié" ;; *) echo "échec Secret ($code) : $(head -c 200 $W/resp)"; ok=0 ;; esac
+                else
+                  echo "lecture du Secret impossible ($code), namespace $NS absent ou droits manquants ?"; ok=0
+                fi
+                # 2. Racine de confiance (ancre) du mesh.
+                BODY=$(printf '{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"linkerd-identity-trust-roots"},"data":{"ca-bundle.crt":"%s"}}' "$(pem $S/certs/root_ca.crt)")
+                code=$(put configmaps linkerd-identity-trust-roots "$BODY")
+                case "$code" in 2*) ;; *) echo "échec trust roots ($code)"; ok=0 ;; esac
+                # 3. Certificats TLS des webhooks Linkerd (injection, validation), signés
+                #    par la racine : stables d'un déploiement à l'autre (sinon le chart
+                #    en regénère à chaque rendu et helmfile redémarre Linkerd à chaque apply).
+                for w in $WEBHOOKS; do
+                  code=$(k "$API/secrets/$w-k8s-tls")
+                  rm -f $W/wh.crt
+                  [ "$code" = 200 ] && sed -n 's/.*"tls.crt": *"\([^"]*\)".*/\1/p' $W/resp | base64 -d > $W/wh.crt 2>/dev/null
+                  if [ -s $W/wh.crt ] && step certificate verify $W/wh.crt --roots $S/certs/root_ca.crt >/dev/null 2>&1 \
+                     && ! step certificate needs-renewal $W/wh.crt --expires-in "$RENEW_BEFORE" >/dev/null 2>&1; then
+                    continue
+                  fi
+                  echo "génération du certificat du webhook $w"
+                  step certificate create "$w.$NS.svc" $W/wh.crt $W/wh.key --profile leaf --san "$w.$NS.svc" \
+                    --kty EC --crv P-256 --not-after "$VALIDITY" \
+                    --ca $S/certs/root_ca.crt --ca-key $S/secrets/root_ca_key \
+                    --ca-password-file $S/secrets/password --no-password --insecure --force >/dev/null 2>&1
+                  # Clé au format PKCS#8 : le policy-validator (Rust) refuse le format SEC1 (« EC PRIVATE KEY »).
+                  step crypto key format $W/wh.key --pkcs8 --pem --no-password --insecure --out $W/wh.p8 --force >/dev/null 2>&1 && mv $W/wh.p8 $W/wh.key
+                  BODY=$(printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"%s-k8s-tls"},"type":"kubernetes.io/tls","data":{"tls.crt":"%s","tls.key":"%s"}}' \
+                    "$w" "$(b64 $W/wh.crt)" "$(b64 $W/wh.key)")
+                  rm -f $W/wh.key
+                  code=$(put secrets "$w-k8s-tls" "$BODY")
+                  case "$code" in 2*) echo "Secret $NS/$w-k8s-tls publié" ;; *) echo "échec webhook $w ($code) : $(head -c 200 $W/resp)"; ok=0 ;; esac
+                done
+                # Vérification chaque minute (quelques GET) : un Secret supprimé est recréé vite.
+                if [ $ok = 1 ]; then touch /tmp/ready; sleep 60; else sleep 10; fi
+              done
+          readinessProbe:
+            exec:
+              command: ["test", "-f", "/tmp/ready"]
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 5m, memory: 16Mi }
+            limits: { memory: 64Mi }
           volumeMounts:
             - name: data
               mountPath: /home/step

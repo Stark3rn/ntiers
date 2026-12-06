@@ -1,0 +1,3 @@
+# Mode "ingress" : le proxy de Traefik route vers l'IP du pod choisie par
+# Traefik, en mTLS vers les pods injectés.
+linkerdInject: ingress

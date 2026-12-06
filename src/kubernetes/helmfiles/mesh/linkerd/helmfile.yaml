@@ -1,0 +1,28 @@
+# Plan de contrôle Linkerd : mTLS automatique entre tous les pods injectés.
+# Prérequis : stepca a publié la CA émettrice (Secret linkerd-identity-issuer)
+# et la racine (ConfigMap linkerd-identity-trust-roots) dans le namespace.
+repositories:
+  - name: linkerd-edge
+    url: https://helm.linkerd.io/edge
+
+releases:
+  - name: linkerd-control-plane
+    namespace: linkerd
+    chart: linkerd-edge/linkerd-control-plane
+    version: 2026.12.1
+    wait: true
+    timeout: 600
+    values:
+      - ../../../values/mesh/linkerd/values.yaml
+      - ../../../values/mesh/linkerd/webhooks.yaml.gotmpl
+    hooks:
+      # Active l'injection du proxy dans les namespaces applicatifs (idempotent).
+      - events: ["postsync"]
+        showlogs: true
+        command: "../../../scripts/mesh-namespaces.sh"
+
+  # Traefik (k3s) dans le mesh : Traefik -> pods en mTLS.
+  - name: traefik-config
+    namespace: kube-system
+    chart: ../../../charts/traefik-config
+    needs: ["linkerd/linkerd-control-plane"]

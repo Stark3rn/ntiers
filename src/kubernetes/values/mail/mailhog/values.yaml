@@ -5,9 +5,13 @@ service:
   smtpPort: 1025
   webPort: 8025
 
-# Interface web depuis les postes : http://mhg.riz-goler.fr (Traefik).
+# Interface web depuis les postes : https://mhg.riz-goler.fr (Traefik).
 # Le SMTP (1025) reste interne : Postfix relaie vers mailhog.riz-goler.fr.
 ingress:
   enabled: true
   className: traefik
   host: mhg.riz-goler.fr
+  # HTTPS par StepCA (cert-manager) + redirection HTTP -> HTTPS.
+  tls:
+    enabled: true
+    clusterIssuer: stepca

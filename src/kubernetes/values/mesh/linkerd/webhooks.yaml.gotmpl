@@ -1,0 +1,12 @@
+# Certificats des webhooks Linkerd : émis par StepCA (sidecar linkerd-issuer du
+# chart stepca, Secrets <webhook>-k8s-tls), signés par la racine. Sans cela le
+# chart en regénère à chaque rendu : helmfile verrait toujours un changement et
+# redémarrerait Linkerd à chaque apply. La racine est lue dans le cluster
+# (ConfigMap publié par StepCA, déployé avant Linkerd).
+{{- $root := exec "kubectl" (list "get" "configmap" "-n" "security" "stepca-root" "-o" "jsonpath={.data.ca\\.crt}") }}
+{{- range list "proxyInjector" "profileValidator" "policyValidator" }}
+{{ . }}:
+  externalSecret: true
+  caBundle: |
+{{ $root | trim | indent 4 }}
+{{- end }}

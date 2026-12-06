@@ -1,0 +1,41 @@
+# La racine et la CA émettrice viennent de StepCA (sidecar linkerd-issuer du
+# chart stepca) : Linkerd ne génère aucune clé de CA lui-même.
+identity:
+  externalCA: true            # ConfigMap linkerd-identity-trust-roots fourni
+  issuer:
+    scheme: kubernetes.io/tls # Secret linkerd-identity-issuer fourni
+    # TEMPORAIRE : l'horloge de `kube` retarde de ~16 min. Les certificats des
+    # pods (24 h) sont antidatés de cette marge, sinon les proxys de `kube` les
+    # voient « pas encore valides » et refusent le mTLS. Revenir à 20s une fois
+    # l'horloge corrigée (cf. docs/k3s-cluster.md, « Horloges des nœuds »).
+    clockSkewAllowance: 30m
+
+proxy:
+  # Proxy en sidecar natif (initContainer restartPolicy: Always) : les Jobs
+  # (trivy-scan) se terminent normalement.
+  nativeSidecar: true
+  resources:
+    cpu: { request: 10m }
+    memory: { request: 20Mi, limit: 250Mi }
+
+proxyInit:
+  iptablesMode: nft           # Ubuntu 26.04
+
+# Par défaut, le webhook d'injection ignore kube-system et cert-manager. Traefik
+# (k3s, dans kube-system) doit être injecté : on ne garde que cert-manager.
+# Seuls les pods annotés linkerd.io/inject sont injectés (Traefik, via
+# charts/traefik-config) ; si le webhook est indisponible, les pods sont créés
+# sans proxy (failurePolicy: Ignore) et doivent être redémarrés ensuite.
+proxyInjector:
+  namespaceSelector:
+    matchExpressions:
+      - key: config.linkerd.io/admission-webhooks
+        operator: NotIn
+        values: ["disabled"]
+      - key: kubernetes.io/metadata.name
+        operator: NotIn
+        values: ["cert-manager"]
+
+# Pas de CronJob « heartbeat » (statistiques envoyées à Buoyant) ; son horaire
+# était aussi tiré au hasard à chaque rendu.
+disableHeartBeat: true

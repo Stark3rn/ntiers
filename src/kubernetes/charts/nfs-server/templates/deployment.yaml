@@ -13,6 +13,10 @@ spec:
       {{- include "nfs-server.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      annotations:
+        # Hors mesh : le partage n'est monté que par le kubelet des nœuds (hors
+        # pod, donc sans proxy) ; serveur privilégié, NFS sur l'hôte.
+        linkerd.io/inject: disabled
       labels:
         {{- include "nfs-server.selectorLabels" . | nindent 8 }}
     spec:

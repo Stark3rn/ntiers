@@ -1,0 +1,15 @@
+# CRDs de Linkerd. Crée aussi le namespace linkerd, où stepca publie ensuite
+# la CA émettrice du mesh (d'où l'ordre : linkerd-crds -> stepca -> linkerd).
+repositories:
+  - name: linkerd-edge
+    url: https://helm.linkerd.io/edge
+
+releases:
+  - name: linkerd-crds
+    namespace: linkerd
+    createNamespace: true
+    chart: linkerd-edge/linkerd-crds
+    version: 2026.12.1
+    values:
+      # k3s installe déjà les CRDs Gateway API (v1.6.x).
+      - installGatewayAPI: false

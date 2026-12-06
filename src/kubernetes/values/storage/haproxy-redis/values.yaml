@@ -47,3 +47,14 @@ resources:
   limits:
     cpu: 200m
     memory: 128Mi
+
+# Linkerd (mTLS) : la NetworkPolicy créée par le chart Bitnami n'autorise que le
+# port applicatif. Le proxy du pod doit aussi être joignable :
+# - 4143 : trafic mTLS des ports « opaques » (6379...), envoyé directement au
+#   port du proxy (sinon « Connection refused » côté client) ;
+# - 4191 : métriques et santé du proxy.
+networkPolicy:
+  extraIngress:
+    - ports:
+        - { port: 4143, protocol: TCP }
+        - { port: 4191, protocol: TCP }
