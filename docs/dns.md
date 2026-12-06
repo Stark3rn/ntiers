@@ -10,7 +10,7 @@ Chemin d'une requête depuis un pod : `pod -> CoreDNS (kube-dns) -> BIND` (Confi
 
 Deux familles d'adresses :
 
-- **IP de nœud Tailscale** : joignables depuis les postes. Réservées à BIND et aux sites HTTP servis par Traefik (`web`, `nfs`).
+- **IP de nœud Tailscale** : joignables depuis les postes. Réservées à BIND et aux sites HTTP servis par Traefik (`web`, `nfs`, `kiba`).
 - **ClusterIP** : joignables uniquement depuis les pods et les nœuds du cluster.
 
 | Nœud            | IP Tailscale    |
@@ -27,6 +27,7 @@ Deux familles d'adresses :
 | `dns`                  | 100.117.159.127                 | 53           | BIND (hostPort, nœud `kube`)   | -                                          |
 | `web`                  | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `nginx-lb`  | -                                          |
 | `nfs`                  | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `apache`    | -                                          |
+| `kiba`                 | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `kibana`    | -                                          |
 | `nlb`                  | 10.43.96.37                     | 80           | Service `nginx-lb`             | `values/core-web/nginx-lb`                 |
 | `php`                  | 10.43.89.247                    | 9000         | Service `php-fpm`              | `values/core-web/php-fpm`                  |
 | `apache`               | 10.43.189.143                   | 80           | Service `apache`               | `values/static-web/apache`                 |
@@ -34,16 +35,17 @@ Deux familles d'adresses :
 | `hap`                  | 10.43.39.92                     | 27017, 6379  | Service `haproxy`              | `values/storage/haproxy`                   |
 | `mdb`                  | 10.43.39.92                     | 27017        | HAProxy (voir ci-dessous)      | `values/storage/haproxy`                   |
 | `rd`                   | 10.43.161.29                    | 6379         | Service `redis-master`         | `values/storage/redis` (`master.service`)  |
-| `log`                  | 10.43.216.135                   | 5044, 5514   | Service `logstash`             | hors dépôt, à figer                        |
-| `kiba`                 | 10.43.216.172                   | 5601         | Service `kibana`               | hors dépôt, à figer                        |
-| `trivy`                | 10.43.6.93                      | 4954         | Service `trivy-server`         | hors dépôt, à figer                        |
-| `ca`                   | 10.43.65.160                    | 9000         | Service `stepca`               | hors dépôt, à figer                        |
-| `wzh`                  | 10.43.17.26                     | 1514, 1515, 55000 | Service `wazuh-ts`        | hors dépôt, à figer                        |
+| `elastic`              | 10.43.216.100                   | 9200         | Service `elasticsearch`        | `values/elk/elasticsearch`                 |
+| `log`                  | 10.43.216.135                   | 5044, 5514, 8080 | Service `logstash`         | `values/elk/logstash`                      |
+| `kibana`               | 10.43.216.172                   | 5601         | Service `kibana`               | `values/elk/kibana`                        |
+| `trivy`                | 10.43.6.93                      | 4954         | Service `trivy`                | `values/security/trivy`                    |
+| `ca`                   | 10.43.65.160                    | 9000         | Service `stepca`               | `values/security/stepca`                   |
+| `wzh`                  | 10.43.17.26                     | 1514, 1515, 55000 | Service `wazuh`           | `values/security/wazuh`                    |
 | `bind` (pour CoreDNS)  | 10.43.76.108                    | 53           | Service `bind`                 | `values/dns/bind` (`service.clusterIP`)    |
 
-Noms de [repartition_taches.md](repartition_taches.md) sans enregistrement, car non déployés : `alb`, `vrn`, `sqd`, `kclk`, `captcha`, `post`, `mhg`, `up`. `elastic` n'en a pas non plus : `elasticsearch` est un Service headless, sans IP stable.
+Noms de [repartition_taches.md](repartition_taches.md) sans enregistrement, car non déployés : `alb`, `vrn`, `sqd`, `kclk`, `captcha`, `post`, `mhg`, `up`.
 
-Noms ajoutés, absents du tableau de répartition : `php` (`web.*` est pris par l'ingress), `apache` (`nfs.*` est pris par l'ingress) et `nfsd` (serveur NFS).
+Noms ajoutés, absents du tableau de répartition : `php` (`web.*` est pris par l'ingress), `apache` (`nfs.*` est pris par l'ingress), `kibana` (`kiba.*` est pris par l'ingress) et `nfsd` (serveur NFS).
 
 ## Qui appelle qui (par nom)
 
@@ -54,6 +56,9 @@ Noms ajoutés, absents du tableau de répartition : `php` (`web.*` est pris par 
 | `php-fpm`  | HAProxy (MongoDB)       | `hap.riz-goler.fr:27017`   | `values/core-web/php-fpm` (`MONGODB_URI`)  |
 | `php-fpm`  | contenu statique        | `nfs.riz-goler.fr`         | `values/core-web/php-fpm` (`STATIC_BASE_URL`) |
 | HAProxy    | Redis                   | `rd.riz-goler.fr:6379`     | `values/storage/haproxy` (`be_redis`)      |
+| Logstash, Kibana | Elasticsearch     | `elastic.riz-goler.fr:9200` | `values/elk/{logstash,kibana}` (`elasticsearch.url`) |
+| Wazuh (Filebeat) | Logstash          | `log.riz-goler.fr:5044`    | `values/security/wazuh` (`filebeat.logstashHost`) |
+| CronJob `trivy-scan` | Trivy, Logstash | `trivy.riz-goler.fr:4954`, `log.riz-goler.fr:8080` | `values/security/trivy` (`scan.*`) |
 | CoreDNS    | BIND                    | IP `10.43.76.108`          | `charts/bind` (`coredns-custom`)           |
 
 ## Exceptions (IP ou nom Kubernetes conservés)

@@ -1,0 +1,26 @@
+image:
+  repository: docker.elastic.co/kibana/kibana
+  tag: "8.15.3"
+  pullPolicy: IfNotPresent
+
+elasticsearch:
+  url: http://elastic.riz-goler.fr:9200
+  # Secret créé par le chart elasticsearch (même namespace).
+  credentialsSecret: elastic-credentials
+
+# initContainer : fixe (idempotent) le mot de passe de kibana_system.
+setup:
+  image: curlimages/curl:8.10.1
+
+publicBaseUrl: ""
+
+service:
+  clusterIP: ""
+  port: 5601
+
+ingress:
+  enabled: false
+  className: traefik
+  host: ""
+
+resources: {}

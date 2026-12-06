@@ -1,0 +1,14 @@
+javaOpts: "-Xms1g -Xmx1g"
+
+service:
+  clusterIP: 10.43.216.100   # elastic.riz-goler.fr
+
+persistence:
+  size: 20Gi
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 2Gi
+  limits:
+    memory: 2Gi

@@ -1,0 +1,7 @@
+releases:
+  - name: logstash
+    namespace: elk
+    createNamespace: true
+    chart: ../../../charts/logstash
+    values:
+      - ../../../values/elk/logstash/values.yaml

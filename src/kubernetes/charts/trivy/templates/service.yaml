@@ -1,0 +1,16 @@
+# ClusterIP figée : trivy.riz-goler.fr
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "trivy.fullname" . }}
+  labels:
+    {{- include "trivy.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  {{- if .Values.service.clusterIP }}
+  clusterIP: {{ .Values.service.clusterIP }}
+  {{- end }}
+  ports:
+    - { name: http, port: {{ .Values.service.port }}, targetPort: http }
+  selector:
+    {{- include "trivy.selectorLabels" . | nindent 4 }}

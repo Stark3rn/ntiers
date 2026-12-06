@@ -1,0 +1,16 @@
+# ClusterIP figée : ca.riz-goler.fr
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "stepca.fullname" . }}
+  labels:
+    {{- include "stepca.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  {{- if .Values.service.clusterIP }}
+  clusterIP: {{ .Values.service.clusterIP }}
+  {{- end }}
+  ports:
+    - { name: https, port: {{ .Values.service.port }}, targetPort: https }
+  selector:
+    {{- include "stepca.selectorLabels" . | nindent 4 }}

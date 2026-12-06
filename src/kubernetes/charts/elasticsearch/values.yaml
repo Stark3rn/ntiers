@@ -1,0 +1,28 @@
+image:
+  repository: docker.elastic.co/elasticsearch/elasticsearch
+  tag: "8.15.3"
+  pullPolicy: IfNotPresent
+
+clusterName: riz-goler
+javaOpts: "-Xms1g -Xmx1g"
+
+# Secret partagé par toute la stack ELK (Kibana et Logstash le lisent par son nom).
+# Généré au 1er install, jamais régénéré ensuite (lookup + resource-policy: keep).
+credentials:
+  secretName: elastic-credentials
+
+service:
+  clusterIP: ""
+  port: 9200
+
+# initContainer privilégié qui fixe vm.max_map_count=262144 sur le nœud.
+sysctlInitContainer:
+  enabled: true
+  image: busybox:1.37
+
+persistence:
+  size: 20Gi
+  storageClass: ""
+
+resources: {}
+nodeSelector: {}

@@ -1,0 +1,34 @@
+# Headless : identité réseau du pod du StatefulSet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "wazuh.fullname" . }}-headless
+  labels:
+    {{- include "wazuh.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  ports:
+    - { name: agents, port: 1514, targetPort: agents }
+    - { name: enroll, port: 1515, targetPort: enroll }
+    - { name: api, port: 55000, targetPort: api }
+  selector:
+    {{- include "wazuh.selectorLabels" . | nindent 4 }}
+---
+# ClusterIP figée : wzh.riz-goler.fr (agents, enrôlement, API).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "wazuh.fullname" . }}
+  labels:
+    {{- include "wazuh.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  {{- if .Values.service.clusterIP }}
+  clusterIP: {{ .Values.service.clusterIP }}
+  {{- end }}
+  ports:
+    - { name: agents, port: 1514, targetPort: agents }
+    - { name: enroll, port: 1515, targetPort: enroll }
+    - { name: api, port: 55000, targetPort: api }
+  selector:
+    {{- include "wazuh.selectorLabels" . | nindent 4 }}

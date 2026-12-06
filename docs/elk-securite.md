@@ -1,0 +1,84 @@
+# ELK et sécurité : exploitation
+
+Services déployés par `src/kubernetes/helmfiles/{elk,security}` (cf. [README Kubernetes](../src/kubernetes/README.md#elk-stack)). Les noms `*.riz-goler.fr` sont résolus par BIND ([dns.md](dns.md)). Sauf `kiba`, ce sont des ClusterIP : joignables depuis les pods et les nœuds du cluster.
+
+## Mots de passe
+
+```bash
+kubectl -n elk get secret elastic-credentials -o jsonpath='{.data.ELASTIC_PASSWORD}' | base64 -d; echo
+kubectl -n security get secret wazuh-credentials -o jsonpath='{.data.API_PASSWORD}' | base64 -d; echo
+kubectl -n security get secret trivy-token -o jsonpath='{.data.TRIVY_TOKEN}' | base64 -d; echo
+```
+
+## Vérifications
+
+```bash
+kubectl get pods -n elk; kubectl get pods -n security
+kubectl -n elk logs deploy/logstash -c es-setup     # doit finir par "OK"
+kubectl -n elk logs deploy/kibana -c es-setup       # doit finir par "OK"
+kubectl -n security exec wazuh-manager-0 -c wazuh-manager -- /var/ossec/bin/agent_control -l
+```
+
+## Raccorder une machine
+
+### Logs (Filebeat 8.x)
+
+```yaml
+# /etc/filebeat/filebeat.yml
+filebeat.inputs:
+  - type: filestream
+    id: logs
+    paths: [/var/log/syslog, /var/log/nginx/*.log]
+    fields: { machine: kube }
+    fields_under_root: true
+output.logstash:
+  hosts: ["log.riz-goler.fr:5044"]
+```
+
+Garder la même version que la stack (8.15.3).
+
+### Syslog (rsyslog)
+
+```conf
+# /etc/rsyslog.d/90-riz.conf   (TCP = @@, UDP = @)
+*.* @@log.riz-goler.fr:5514
+```
+
+Puis `sudo systemctl restart rsyslog`. Les événements arrivent dans `riz-syslog-*`.
+
+### Agent Wazuh
+
+Après ajout du dépôt Wazuh 4.9 :
+
+```bash
+WAZUH_MANAGER="wzh.riz-goler.fr" sudo -E apt-get install wazuh-agent
+sudo systemctl enable --now wazuh-agent
+```
+
+Les alertes arrivent dans `riz-wazuh-*`.
+
+### Client Trivy
+
+```bash
+export TRIVY_TOKEN=<token>
+trivy image --server http://trivy.riz-goler.fr:4954 mon-image:tag
+```
+
+Le CronJob `trivy-scan` (03:00) scanne `scan.images` de `values/security/trivy/values.yaml`. Rapports dans `riz-trivy-*`. Lancer un scan tout de suite : `kubectl -n security create job --from=cronjob/trivy-scan trivy-scan-manuel`.
+
+### Certificats StepCA
+
+```bash
+kubectl -n security exec stepca-0 -- step certificate fingerprint certs/root_ca.crt
+kubectl -n security exec stepca-0 -- cat certs/root_ca.crt > root_ca.crt
+step ca bootstrap --ca-url https://ca.riz-goler.fr:9000 --fingerprint <EMPREINTE> --install
+```
+
+ACME : `https://ca.riz-goler.fr:9000/acme/acme/directory` (provisioner `acme`).
+
+## Exploitation
+
+- Mise à jour : changer le tag d'image dans le `values.yaml`, puis `helmfile -f helmfiles/<catégorie>/<service>/helmfile.yaml apply`. Garder la même version pour ES, Logstash, Kibana et Filebeat.
+- Sauvegardes : PVC `data-elasticsearch-0`, `data-wazuh-manager-0`, `data-stepca-0`, et **impérativement** le Secret `stepca-secrets`.
+- Rétention : créer une politique ILM dans Kibana pour supprimer `riz-*` après N jours.
+- Les entrées beats/syslog ne sont pas authentifiées : n'exposer Logstash qu'au cluster et au tailnet.

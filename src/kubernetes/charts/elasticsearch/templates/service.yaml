@@ -1,0 +1,32 @@
+# Headless : identité réseau stable du pod du StatefulSet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "elasticsearch.fullname" . }}-headless
+  labels:
+    {{- include "elasticsearch.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - { name: http, port: 9200, targetPort: http }
+    - { name: transport, port: 9300, targetPort: transport }
+  selector:
+    {{- include "elasticsearch.selectorLabels" . | nindent 4 }}
+---
+# ClusterIP figée : elastic.riz-goler.fr (utilisé par Logstash et Kibana).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "elasticsearch.fullname" . }}
+  labels:
+    {{- include "elasticsearch.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  {{- if .Values.service.clusterIP }}
+  clusterIP: {{ .Values.service.clusterIP }}
+  {{- end }}
+  ports:
+    - { name: http, port: {{ .Values.service.port }}, targetPort: http }
+  selector:
+    {{- include "elasticsearch.selectorLabels" . | nindent 4 }}

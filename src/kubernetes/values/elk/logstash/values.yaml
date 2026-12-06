@@ -1,0 +1,67 @@
+# Les rapports Trivy (plusieurs Mo, éclatés par `split`) consomment beaucoup de
+# mémoire hors tas (buffers Netty de l'input http) : 1Gi -> OOMKilled.
+javaOpts: "-Xms768m -Xmx768m"
+
+elasticsearch:
+  url: http://elastic.riz-goler.fr:9200
+  credentialsSecret: elastic-credentials   # créé par le release elasticsearch
+
+service:
+  clusterIP: 10.43.216.135   # log.riz-goler.fr
+
+# Rapports Trivy : sans template, le 1er rapport fige les scores CVSS en `long`
+# (7) et tous ceux qui contiennent 7.5 sont rejetés (400, conflit de mapping).
+indexTemplates:
+  riz-trivy:
+    index_patterns: ["riz-trivy-*"]
+    template:
+      settings:
+        number_of_replicas: 0
+        index.mapping.total_fields.limit: 5000
+      mappings:
+        dynamic_templates:
+          - scores:
+              match: "*Score"
+              mapping: { type: float }
+
+# Entrées et routage vers l'index riz-<target>-AAAA.MM.JJ (output fixé par le chart).
+pipeline: |
+  input {
+    # Filebeat (machines, sidecar de Wazuh)
+    beats {
+      port => 5044
+    }
+    # Syslog (rsyslog), TCP + UDP
+    syslog {
+      port => 5514
+      tags => ["syslog"]
+    }
+    # Rapports Trivy (CronJob trivy-scan)
+    http {
+      port => 8080
+      codec => json
+      tags => ["trivy"]
+    }
+  }
+
+  filter {
+    mutate { add_field => { "[@metadata][target]" => "beats" } }
+
+    if "wazuh" in [tags] {
+      mutate { replace => { "[@metadata][target]" => "wazuh" } }
+    } else if "syslog" in [tags] {
+      mutate { replace => { "[@metadata][target]" => "syslog" } }
+    } else if "trivy" in [tags] {
+      mutate { replace => { "[@metadata][target]" => "trivy" } }
+      if [Results] {
+        split { field => "Results" }
+      }
+    }
+  }
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 1536Mi
+  limits:
+    memory: 2Gi

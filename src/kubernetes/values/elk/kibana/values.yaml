@@ -1,0 +1,21 @@
+elasticsearch:
+  url: http://elastic.riz-goler.fr:9200
+  credentialsSecret: elastic-credentials   # créé par le release elasticsearch
+
+publicBaseUrl: http://kiba.riz-goler.fr
+
+service:
+  clusterIP: 10.43.216.172   # kibana.riz-goler.fr (kiba.* est pris par l'ingress)
+  port: 5601
+
+ingress:
+  enabled: true
+  className: traefik
+  host: "kiba.riz-goler.fr"
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 1Gi
+  limits:
+    memory: 1536Mi

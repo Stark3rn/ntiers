@@ -1,0 +1,6 @@
+apiVersion: v2
+name: stepca
+description: Chart local pour l'autorité de certification interne step-ca (ACME) de ntiers (Sécurité)
+type: application
+version: 0.1.0
+appVersion: "0.28.1"

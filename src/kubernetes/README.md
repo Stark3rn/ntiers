@@ -25,6 +25,8 @@ kubernetes/
 
 Tous les services s'appellent entre eux par leur nom `*.riz-goler.fr`, résolu par **BIND** (chart [`charts/bind`](charts/bind), zone dans [`values/dns/bind/values.yaml`](values/dns/bind/values.yaml)). Les ClusterIP des Services sont figées en dur dans chaque `values.yaml` pour rester alignées avec la zone. Carte nom -> IP, exceptions et procédure d'ajout d'un service : [docs/dns.md](../../docs/dns.md).
 
+Le hostPort 53 de BIND est restreint à l'IP Tailscale de `kube` (`hostPort.hostIP`) : sans cette restriction, le portmap CNI capture aussi le DNS local du nœud (stub `systemd-resolved` en `127.0.0.53`), et `kube` ne résout plus les registres d'images (`ImagePullBackOff`).
+
 ## Storage
 
 MongoDB (replicaset, 2 nœuds + 1 arbitre) et Redis (1 master + 2 replicas) sont exposés en interne au cluster via un **HAProxy** qui fait office de load balancer TCP devant les deux - cf. [`values/storage/haproxy/values.yaml`](values/storage/haproxy/values.yaml) pour le détail des frontends/backends, et les limites de ce type de LB face à des bases répliquées (pas de détection du primary).
@@ -63,3 +65,23 @@ L'image est publiée sur `ghcr.io/stark3rn/ntiers/php-fpm` (cf. [`values/core-we
 - **Build local** (test) : `cd src/docker/php-fpm && docker build -t ghcr.io/stark3rn/ntiers/php-fpm:latest .`
 - **Si on garde le paquet privé** : créer un secret `docker-registry` dans `core-web` (token avec `read:packages`) et ajouter `imagePullSecrets` au Deployment du chart.
 
+
+## ELK Stack
+
+Namespace `elk`, trois charts locaux : [`elasticsearch`](charts/elasticsearch) (single-node, sans TLS interne), [`logstash`](charts/logstash) et [`kibana`](charts/kibana). Les mots de passe sont dans le Secret `elastic-credentials`, créé par le chart `elasticsearch` au premier install (c'est pourquoi il est installé en premier). Ce Secret n'est ensuite jamais régénéré (`lookup`) et n'est pas supprimé par un uninstall (`resource-policy: keep`).
+
+- Logstash (`log.riz-goler.fr`) : beats `5044`, syslog `5514` TCP/UDP, HTTP `8080` (rapports Trivy). Index `riz-<beats|syslog|wazuh|trivy>-AAAA.MM.JJ`.
+- Kibana : `http://kiba.riz-goler.fr` (ingress Traefik), utilisateur `elastic`. Créer une *Data view* `riz-*` (champ temps `@timestamp`).
+- Les utilisateurs internes (`kibana_system`, `logstash_internal` + rôle `logstash_writer`) sont configurés par un initContainer de Kibana / Logstash, idempotent, à chaque démarrage du pod. Celui de Logstash pose aussi les index templates de `indexTemplates` (dont `riz-trivy` : scores CVSS en `float`, sinon conflits de mapping et rapports rejetés). Un template ne s'applique qu'aux index créés après lui.
+- Logstash : 2Gi de limite mémoire, les rapports Trivy (plusieurs Mo) le faisaient tuer (`OOMKilled`) à 1Gi.
+- Les nœuds doivent accepter `vm.max_map_count=262144` : un initContainer privilégié le fixe (désactivable : `sysctlInitContainer.enabled`).
+
+## Sécurité
+
+Namespace `security`, trois charts locaux :
+
+- [`trivy`](charts/trivy) : serveur Trivy (`trivy.riz-goler.fr:4954`, Secret `trivy-token`) + CronJob nocturne qui scanne `scan.images` et envoie les rapports à Logstash. **Tenir la liste à jour** avec les images déployées.
+- [`wazuh`](charts/wazuh) : Wazuh manager seul (`wzh.riz-goler.fr` : `1514` agents, `1515` enrôlement, `55000` API, Secret `wazuh-credentials`). Pas d'indexer ni de dashboard Wazuh : un sidecar Filebeat envoie `alerts.json` à Logstash. Le Filebeat intégré à l'image logge des erreurs vers `wazuh.indexer`, sans impact.
+- [`stepca`](charts/stepca) : CA interne avec provisioner ACME (`https://ca.riz-goler.fr:9000/acme/acme/directory`). **Sauvegarder** le PVC `data-stepca-0` et le Secret `stepca-secrets` (clé racine et son mot de passe).
+
+Raccorder une machine (agents Wazuh, Filebeat, rsyslog, client Trivy, certificats StepCA) et lire les mots de passe : [docs/elk-securite.md](../../docs/elk-securite.md).

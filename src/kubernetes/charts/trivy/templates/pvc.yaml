@@ -1,0 +1,15 @@
+# Cache de la base de vulnérabilités (évite de la retélécharger à chaque redémarrage).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "trivy.fullname" . }}-cache
+  labels:
+    {{- include "trivy.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.size }}

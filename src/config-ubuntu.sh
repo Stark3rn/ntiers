@@ -43,6 +43,21 @@ else
   tailscale up --ssh
 fi
 
+log "k3s suit le cycle de vie de Tailscale"
+# Si tailscaled redémarre, tailscale0 est recréée et Flannel recrée flannel.1
+# avec une nouvelle MAC... sans republier ses routes ni sa MAC : le réseau
+# des pods entre nœuds est coupé jusqu'au redémarrage de k3s. PartOf= fait
+# redémarrer k3s / k3s-agent avec tailscaled (les pods ne sont pas tués).
+# Sans effet tant que k3s n'est pas installé (cf. docs/k3s-cluster.md).
+for unit in k3s k3s-agent; do
+  install -Dm644 /dev/stdin "/etc/systemd/system/${unit}.service.d/10-tailscale.conf" <<'UNIT'
+[Unit]
+After=tailscaled.service
+Wants=tailscaled.service
+PartOf=tailscaled.service
+UNIT
+done
+
 # --- Redémarrage des services
 
 log "Rechargement de la configuration systemd"
