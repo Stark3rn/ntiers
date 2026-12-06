@@ -2,7 +2,7 @@
 
 Projet d'infrastructure n-tiers réalisé par **Alain**, **Celestin** et **Lilian**.
 
-Ce dépôt contient toute la documentation et la configuration du projet : un cluster Kubernetes ([k3s](https://k3s.io/)) réparti sur trois machines reliées par [Tailscale](https://tailscale.com/), qui héberge les services exposés sous le domaine `riz-goler.fr`.
+Ce dépôt contient toute la documentation et la configuration du projet : un cluster Kubernetes ([k3s](https://k3s.io/)) réparti sur trois machines reliées par [Tailscale](https://tailscale.com/), qui héberge les services exposés sous le domaine `riz-goler.fr`. Les pages sont servies en HTTPS (certificats de la CA interne StepCA) et tout le trafic entre services est chiffré en mTLS (Linkerd).
 
 ## Arborescence
 
@@ -25,8 +25,9 @@ Ce dépôt contient toute la documentation et la configuration du projet : un cl
 | [dns.md](docs/dns.md)                                 | Carte nom de domaine -> IP, règles de résolution          |
 | [acces-postes.md](docs/acces-postes.md)               | Utiliser le DNS du cluster depuis un poste, pages des services |
 | [elk-securite.md](docs/elk-securite.md)               | ELK, Trivy, Wazuh, StepCA : mots de passe, agents, exploitation |
+| [securite-reseau.md](docs/securite-reseau.md)         | HTTPS (StepCA, cert-manager) et mTLS entre services (Linkerd) |
 | [repartition_taches.md](docs/repartition_taches.md)   | Qui configure quel service                               |
-| [diagrams/](docs/diagrams/)                           | Schémas matériel et services (sources `.drawio` + `.svg`) |
+| [diagrams/](docs/diagrams/)                           | Schémas matériel et services V2 (sources `.drawio` + `.svg`, V1 archivée) |
 
 ## Équipe
 

@@ -6,18 +6,20 @@ Toutes les résolutions du domaine `riz-goler.fr` sont servies par **BIND** (nam
 
 **Un service qui en appelle un autre utilise son nom de domaine `*.riz-goler.fr`, jamais une IP ni un `*.svc.cluster.local`.**
 
+Le chiffrement ne change rien aux noms : un pod appelle toujours `xxx.riz-goler.fr` en clair (HTTP, FastCGI, Redis...), et c'est son proxy Linkerd qui chiffre la connexion en mTLS ([securite-reseau.md](securite-reseau.md)).
+
 Chemin d'une requête depuis un pod : `pod -> CoreDNS (kube-dns) -> BIND` (ConfigMap `coredns-custom`, `forward` de `riz-goler.fr` vers la ClusterIP de BIND). Les ClusterIP des Services sont **figées en dur** dans les `values.yaml`, pour que l'enregistrement BIND ne devienne jamais faux.
 
 Deux familles d'adresses :
 
-- **IP de nœud Tailscale** : joignables depuis les postes. Réservées à BIND et aux sites HTTP servis par Traefik (`web`, `nfs`, `kiba`, `alb`, `mhg`). Utiliser ces noms depuis un poste : [acces-postes.md](acces-postes.md).
+- **IP de nœud Tailscale** : joignables depuis les postes. Réservées à BIND et aux pages servies en **HTTPS** par Traefik (`web`, `nfs`, `kiba`, `alb`, `mhg`) ; le port 80 ne fait que rediriger vers 443. Utiliser ces noms depuis un poste : [acces-postes.md](acces-postes.md).
 - **ClusterIP** : joignables uniquement depuis les pods et les nœuds du cluster.
 
 | Nœud            | IP Tailscale    |
 |:----------------|:---------------:|
 | `ntiers-lilian` | 100.116.195.94  |
 | `kube`          | 100.117.159.127 |
-| `kbs`           | 100.108.118.15  |
+| `kbs`           | 100.74.239.55   |
 
 ## Carte nom -> IP
 
@@ -25,11 +27,11 @@ Deux familles d'adresses :
 |:-----------------------|:--------------------------------|:-------------|:-------------------------------|:-------------------------------------------|
 | `ns1`                  | 100.117.159.127                 | 53           | BIND (nœud `kube`)             | -                                          |
 | `dns`                  | 100.117.159.127                 | 53           | BIND (hostPort, nœud `kube`)   | -                                          |
-| `web`                  | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `nginx-lb`  | -                                          |
-| `nfs`                  | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `apache`    | -                                          |
-| `kiba`                 | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `kibana`    | -                                          |
-| `alb`                  | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `apache-lb` | -                                          |
-| `mhg`                  | 100.116.195.94, 100.117.159.127 | 80           | Traefik -> ingress `mailhog` (web) | -                                      |
+| `web`                  | 100.116.195.94, 100.117.159.127 | 443 (80 -> 301) | Traefik -> ingress `nginx-lb`  | -                                          |
+| `nfs`                  | 100.116.195.94, 100.117.159.127 | 443 (80 -> 301) | Traefik -> ingress `apache`    | -                                          |
+| `kiba`                 | 100.116.195.94, 100.117.159.127 | 443 (80 -> 301) | Traefik -> ingress `kibana`    | -                                          |
+| `alb`                  | 100.116.195.94, 100.117.159.127 | 443 (80 -> 301) | Traefik -> ingress `apache-lb` | -                                          |
+| `mhg`                  | 100.116.195.94, 100.117.159.127 | 443 (80 -> 301) | Traefik -> ingress `mailhog` (web) | -                                      |
 | `nlb`                  | 10.43.96.37                     | 80           | Service `nginx-lb`             | `values/core-web/nginx-lb`                 |
 | `php`                  | 10.43.89.247                    | 9000         | Service `php-fpm`              | `values/core-web/php-fpm`                  |
 | `apache`               | 10.43.189.143                   | 80           | Service `apache`               | `values/static-web/apache`                 |
@@ -44,7 +46,7 @@ Deux familles d'adresses :
 | `trivy`                | 10.43.6.93                      | 4954         | Service `trivy`                | `values/security/trivy`                    |
 | `ca`                   | 10.43.65.160                    | 9000         | Service `stepca`               | `values/security/stepca`                   |
 | `wzh`                  | 10.43.17.26                     | 1514, 1515, 55000 | Service `wazuh`           | `values/security/wazuh`                    |
-| `apache-lb`            | 10.43.100.10                    | 80 (NodePort 30080) | Service `apache-lb`      | `values/entry-point/apache-lb`             |
+| `apache-lb`            | 10.43.100.10                    | 80                  | Service `apache-lb`      | `values/entry-point/apache-lb`             |
 | `vrn`                  | 10.43.100.11                    | 8080         | Service `varnish`              | `values/frontal-cache/varnish`             |
 | `sqd`                  | 10.43.100.12                    | 3128         | Service `squid`                | `values/frontal-cache/squid`               |
 | `kclk`                 | 10.43.100.13                    | 8080         | Service `keycloak`             | `values/oidc/keycloak`                     |
@@ -68,6 +70,8 @@ Noms ajoutés, absents du tableau de répartition : `php` (`web.*` est pris par 
 | HAProxy Redis | Redis                | `rd.riz-goler.fr:6379`     | `values/storage/haproxy-redis` (`be_redis`) |
 | Logstash, Kibana | Elasticsearch     | `elastic.riz-goler.fr:9200` | `values/elk/{logstash,kibana}` (`elasticsearch.url`) |
 | Wazuh (Filebeat) | Logstash          | `log.riz-goler.fr:5044`    | `values/security/wazuh` (`filebeat.logstashHost`) |
+| DaemonSet `filebeat` | Logstash          | `log.riz-goler.fr:5044`    | `values/elk/filebeat` (`logstash.hosts`) |
+| cert-manager | StepCA (ACME)         | `ca.riz-goler.fr:9000` (HTTPS) | `values/security/stepca-issuer` (`acmeServer`) |
 | CronJob `trivy-scan` | Trivy, Logstash | `trivy.riz-goler.fr:4954`, `log.riz-goler.fr:8080` | `values/security/trivy` (`scan.*`) |
 | `apache-lb` | `varnish`              | `vrn.riz-goler.fr:8080`    | `values/entry-point/apache-lb`             |
 | `apache-lb` | `squid`                | `sqd.riz-goler.fr:3128`    | `values/entry-point/apache-lb`             |
@@ -81,7 +85,7 @@ Noms ajoutés, absents du tableau de répartition : `php` (`web.*` est pris par 
 ## Exceptions (IP ou nom Kubernetes conservés)
 
 1. **CoreDNS -> BIND** : la directive `forward` n'accepte qu'une IP.
-2. **Montage NFS d'Apache** : le kubelet monte le volume depuis l'hôte du nœud, dont le résolveur ne passe pas par BIND. Le PV utilise l'IP `10.43.26.41`. À remplacer par `nfsd.riz-goler.fr` quand le split DNS Tailscale sera en place sur les nœuds.
+2. **Montages NFS d'Apache et de PHP-FPM (memes)** : le kubelet monte le volume depuis l'hôte du nœud, dont le résolveur ne passe pas par BIND. Les PV utilisent l'IP `10.43.26.41`. À remplacer par `nfsd.riz-goler.fr` quand le split DNS Tailscale sera en place sur les nœuds.
 3. **HAProxy -> pods MongoDB** : les membres du replicaset sont des pods d'un StatefulSet (`mongodb-N.mongodb-headless...`). Leur IP est éphémère et leur identité est un nom Kubernetes que MongoDB utilise en interne. Ils ne peuvent pas être figés.
 4. **`mdb`** : MongoDB n'a pas de Service non-headless, donc `mdb` pointe sur le HAProxy MongoDB (`hap-mongo`), par lequel passe tout le trafic MongoDB.
 

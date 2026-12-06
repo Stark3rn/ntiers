@@ -9,15 +9,15 @@ Les pages des services sont servies sous `*.riz-goler.fr`. Ce domaine n'existe p
 
 | Adresse                                         | Service                              | Identifiants                                     |
 |:------------------------------------------------|:-------------------------------------|:-------------------------------------------------|
-| http://alb.riz-goler.fr/                        | **Point d'entrée** : Apache LB -> Varnish -> site Riz-Goler | -                         |
-| http://alb.riz-goler.fr/auth/admin/             | Console Keycloak (Apache LB -> Squid) | `admin` / `admin.password` de `values/oidc/keycloak` |
-| http://alb.riz-goler.fr/captcha/                | Captcha (Apache LB -> Squid)         | -                                                |
+| https://alb.riz-goler.fr/                       | **Point d'entrée** : Apache LB -> Varnish -> site Riz-Goler | -                         |
+| https://alb.riz-goler.fr/auth/admin/            | Console Keycloak (Apache LB -> Squid) | `admin` / `admin.password` de `values/oidc/keycloak` |
+| https://alb.riz-goler.fr/captcha/               | Captcha (Apache LB -> Squid)         | -                                                |
 | https://web.riz-goler.fr/                       | Site Riz-Goler (nginx-lb, sans cache) : blagues, memes | -                                      |
 | https://nfs.riz-goler.fr/about.html             | Site statique (Apache / NFS), memes envoyés sous `/memes/` | -                          |
-| http://kiba.riz-goler.fr/                       | Kibana (logs, alertes Wazuh, rapports Trivy) | `elastic` / cf. [elk-securite.md](elk-securite.md#mots-de-passe) |
-| http://mhg.riz-goler.fr/                        | MailHog : mails relayés par Postfix  | -                                                |
+| https://kiba.riz-goler.fr/                      | Kibana (logs, alertes Wazuh, rapports Trivy) | `elastic` / cf. [elk-securite.md](elk-securite.md#mots-de-passe) |
+| https://mhg.riz-goler.fr/                       | MailHog : mails relayés par Postfix  | -                                                |
 
-Ces noms pointent sur les IP Tailscale des nœuds, où Traefik (ports 80 et 443) route selon le nom demandé. `web` et `nfs` sont en **HTTPS** (certificats StepCA, voir plus bas) ; leur adresse `http://` redirige vers `https://`. **Il faut utiliser le nom, pas l'IP** : `http://100.117.159.127/` répond 404. Apache LB répond aussi sur `http://<IP d'un nœud>:30080/` (NodePort), sans DNS.
+Ces noms pointent sur les IP Tailscale des nœuds, où Traefik (ports 80 et 443) route selon le nom demandé. Toutes les pages sont en **HTTPS** (certificats StepCA, voir plus bas) ; les adresses `http://` redirigent vers `https://`. Entre les services, le trafic est aussi chiffré (mTLS Linkerd) : [securite-reseau.md](securite-reseau.md). **Il faut utiliser le nom, pas l'IP** : `http://100.117.159.127/` répond 404. Aucun service n'est exposé en HTTP direct sur les nœuds (plus de NodePort) : tout passe par Traefik.
 
 Les autres noms de la zone (`php`, `hap-mongo`, `log`, `kclk`, `mailhog`...) se résolvent aussi, mais vers des **ClusterIP** (`10.43.x.x`), joignables seulement depuis les pods et les nœuds : pas depuis un poste.
 
@@ -58,7 +58,7 @@ sudo systemctl restart systemd-resolved
 
 ## HTTPS : faire confiance à la CA du cluster
 
-Les certificats de `web` et `nfs` sont signés par **StepCA**, la CA interne du cluster (« Riz Goler CA »), via cert-manager (ACME). Le navigateur doit connaître sa racine, sinon il affiche une alerte sur la page et **bloque sans prévenir les ressources de `nfs`** (CSS, logos, memes) chargées par `web` (`NS_ERROR_...` / `ERR_CERT_AUTHORITY_INVALID` dans l'onglet réseau). Accepter l'alerte de `web` ne suffit pas.
+Les certificats de toutes les pages (`web`, `nfs`, `alb`, `kiba`, `mhg`) sont signés par **StepCA**, la CA interne du cluster (« Riz Goler CA »), via cert-manager (ACME). Le navigateur doit connaître sa racine, sinon il affiche une alerte sur la page et **bloque sans prévenir les ressources de `nfs`** (CSS, logos, memes) chargées par `web` (`NS_ERROR_...` / `ERR_CERT_AUTHORITY_INVALID` dans l'onglet réseau). Accepter l'alerte de `web` ne suffit pas.
 
 Récupérer la racine (publiée par StepCA dans un ConfigMap) depuis un poste qui a `kubectl` :
 
@@ -92,7 +92,7 @@ Dernier recours, sans passer par le DNS du cluster (à mettre à jour à la main
 resolvectl query alb.riz-goler.fr          # Linux : doit renvoyer 100.116.195.94 / 100.117.159.127
 nslookup alb.riz-goler.fr                  # tous systèmes
 dig @100.117.159.127 alb.riz-goler.fr +short   # interroge BIND directement (contourne la config du poste)
-curl -I http://alb.riz-goler.fr/           # HTTP/1.1 200
+curl -I http://alb.riz-goler.fr/           # 301 vers https://
 curl -I --cacert riz-goler-ca.crt https://web.riz-goler.fr/   # HTTP/2 200 (certificat vérifié)
 ```
 

@@ -73,7 +73,7 @@ L'image est publiée sur `ghcr.io/stark3rn/ntiers/php-fpm` (cf. [`values/core-we
 Namespace `elk`, quatre charts locaux : [`elasticsearch`](charts/elasticsearch) (single-node, sans TLS interne), [`logstash`](charts/logstash), [`kibana`](charts/kibana) et [`filebeat`](charts/filebeat) (logs des pods). Les mots de passe sont dans le Secret `elastic-credentials`, créé par le chart `elasticsearch` au premier install (c'est pourquoi il est installé en premier). Ce Secret n'est ensuite jamais régénéré (`lookup`) et n'est pas supprimé par un uninstall (`resource-policy: keep`).
 
 - Logstash (`log.riz-goler.fr`) : beats `5044`, syslog `5514` TCP/UDP, HTTP `8080` (rapports Trivy). Index `riz-<k8s|beats|syslog|wazuh|trivy>-AAAA.MM.JJ`.
-- Kibana : `http://kiba.riz-goler.fr` (ingress Traefik), utilisateur `elastic`. Un sidecar `data-views` crée au démarrage les *data views* listées dans `dataViews` (logs des pods, Wazuh, Trivy, syslog, beats, `riz-*`) : rien à créer à la main.
+- Kibana : `https://kiba.riz-goler.fr` (ingress Traefik), utilisateur `elastic`. Un sidecar `data-views` crée au démarrage les *data views* listées dans `dataViews` (logs des pods, Wazuh, Trivy, syslog, beats, `riz-*`) : rien à créer à la main.
 - **Logs de tous les pods** : un seul agent par nœud, le DaemonSet `filebeat` (pas d'agent dans chaque pod). Il lit `/var/log/containers/*.log` sur l'hôte (ce que containerd écrit pour chaque conteneur, comme `kubectl logs`), ajoute namespace, pod, conteneur, nœud et labels (`add_kubernetes_metadata`), et envoie à Logstash avec le tag `kubernetes` -> index `riz-k8s-*`, **conservés 7 jours** (politique ILM `riz-k8s-7j` de `ilmPolicies`, posée par l'initContainer de Logstash). Les logs de pods déjà supprimés (jobs terminés) arrivent sans métadonnées `kubernetes.*`. Ignorer un namespace : `excludeNamespaces` dans [`values/elk/filebeat`](values/elk/filebeat/values.yaml).
 - Les utilisateurs internes (`kibana_system`, `logstash_internal` + rôle `logstash_writer`) sont configurés par un initContainer de Kibana / Logstash, idempotent, à chaque démarrage du pod. Celui de Logstash pose aussi les index templates de `indexTemplates` (dont `riz-trivy` : scores CVSS en `float`, sinon conflits de mapping et rapports rejetés). Un template ne s'applique qu'aux index créés après lui.
 - Logstash : 2Gi de limite mémoire, les rapports Trivy (plusieurs Mo) le faisaient tuer (`OOMKilled`) à 1Gi.
@@ -87,23 +87,27 @@ Namespace `security`, trois charts locaux :
 - [`wazuh`](charts/wazuh) : Wazuh manager seul (`wzh.riz-goler.fr` : `1514` agents, `1515` enrôlement, `55000` API, Secret `wazuh-credentials`). Pas d'indexer ni de dashboard Wazuh : un sidecar Filebeat envoie `alerts.json` à Logstash. Le Filebeat intégré à l'image logge des erreurs vers `wazuh.indexer`, sans impact.
 - [`stepca`](charts/stepca) : CA interne avec provisioner ACME (`https://ca.riz-goler.fr:9000/acme/acme/directory`). Un sidecar `publish-root` copie le certificat racine dans le ConfigMap `security/stepca-root`. **Sauvegarder** le PVC `data-stepca-0` et le Secret `stepca-secrets` (clé racine et son mot de passe).
 
-### HTTPS (web, nfs)
+### HTTPS (toutes les pages)
 
-`web.riz-goler.fr` et `nfs.riz-goler.fr` sont en HTTPS, avec des certificats signés par StepCA :
+`web`, `nfs`, `alb`, `kiba` et `mhg` (`*.riz-goler.fr`) sont en HTTPS, avec des certificats signés par StepCA :
 
 1. [`cert-manager`](helmfiles/security/cert-manager/helmfile.yaml) (chart jetstack, namespace `cert-manager`) ;
 2. [`stepca-issuer`](charts/stepca-issuer) : ClusterIssuer ACME `stepca`, qui lit la racine dans `security/stepca-root` (l'apply échoue avec un message clair si stepca n'a pas encore publié sa racine) ; défi `http-01` servi par Traefik ;
-3. dans les charts `nginx-lb` et `apache-static`, `ingress.tls.enabled: true` ajoute l'annotation `cert-manager.io/cluster-issuer`, la section `tls` (Secret `<release>-tls`, renouvelé automatiquement) et un second Ingress `-http` qui redirige le port 80 vers HTTPS (Middleware Traefik `redirectScheme`).
+3. dans les charts `nginx-lb`, `apache-static`, `apache-lb`, `kibana` et `mailhog`, `ingress.tls.enabled: true` ajoute l'annotation `cert-manager.io/cluster-issuer`, la section `tls` (Secret `<release>-tls`, renouvelé automatiquement) et un second Ingress `-http` qui redirige le port 80 vers HTTPS (Middleware Traefik `redirectScheme`).
 
 Les certificats StepCA durent 24 h ; cert-manager les renouvelle seul. Pour que les navigateurs les acceptent, installer la racine sur les postes : [docs/acces-postes.md](../../docs/acces-postes.md#https--faire-confiance-à-la-ca-du-cluster). Si une release reste en `failed` après un premier échec (ex. webhook cert-manager pas prêt), `helmfile apply` ne la retente pas : `helmfile ... sync` (cf. [docs/k3s-cluster.md](../../docs/k3s-cluster.md)).
 
 Raccorder une machine (agents Wazuh, Filebeat, rsyslog, client Trivy, certificats StepCA) et lire les mots de passe : [docs/elk-securite.md](../../docs/elk-securite.md).
 
+### mTLS entre services (Linkerd)
+
+Tout le trafic entre pods est chiffré et authentifié par **Linkerd** (namespace `linkerd`, helmfiles [`mesh/linkerd-crds`](helmfiles/mesh/linkerd-crds/helmfile.yaml) et [`mesh/linkerd`](helmfiles/mesh/linkerd/helmfile.yaml)) : un proxy par pod, injecté dans les namespaces listés par [`scripts/mesh-namespaces.sh`](scripts/mesh-namespaces.sh) et dans Traefik ([`charts/traefik-config`](charts/traefik-config)). La CA du mesh est signée par la racine StepCA (sidecar `linkerd-issuer` du chart `stepca`). Les applications ne changent pas. Détail, exceptions (DNS, NFS, sondes), vérification et pièges : [docs/securite-reseau.md](../../docs/securite-reseau.md).
+
 ## Entry Point, Frontal cache, OIDC, Mail (Alain)
 
 Chaîne de requêtes : `Apache LB (alb) -> Varnish (vrn) -> nginx-lb / apache` pour le site, et `Apache LB -> Squid (sqd) -> Keycloak (kclk) / captcha` pour `/auth` et `/captcha`. Postfix (`post`) relaie tout le courrier vers MailHog (`mailhog`). Tous s'appellent par leur nom `*.riz-goler.fr` (zone BIND), ClusterIP figées `10.43.100.10` à `.16`.
 
-Depuis les postes : `http://alb.riz-goler.fr/` (point d'entrée, `/auth` Keycloak, `/captcha`) et `http://mhg.riz-goler.fr/` (interface MailHog), via des Ingress Traefik. Les ClusterIP portent les noms `apache-lb` et `mailhog`. `apache-lb` reste aussi exposé en `NodePort` (30080, `http://<IP du nœud>:30080/`). Configurer le DNS d'un poste : [docs/acces-postes.md](../../docs/acces-postes.md). Les pods Varnish, Squid et Apache LB attendent (initContainer) que BIND résolve leurs backends avant de démarrer.
+Depuis les postes : `https://alb.riz-goler.fr/` (point d'entrée, `/auth` Keycloak, `/captcha`) et `https://mhg.riz-goler.fr/` (interface MailHog), via des Ingress Traefik en HTTPS (StepCA). Les ClusterIP portent les noms `apache-lb` et `mailhog`. Plus de `NodePort` : test sans DNS par `kubectl -n entry-point port-forward svc/apache-lb 18080:80`. Configurer le DNS d'un poste : [docs/acces-postes.md](../../docs/acces-postes.md). Les pods Varnish, Squid et Apache LB attendent (initContainer) que BIND résolve leurs backends avant de démarrer.
 
 Test sur une VM seule, avant de rejoindre le cluster : [`src/standalone/alain/`](../standalone/alain/README.md).
 

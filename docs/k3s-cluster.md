@@ -74,7 +74,10 @@ Test sur un nœud :
 kubectl run t --rm -it --restart=Never --image=busybox:1.36 --overrides='{"spec":{"nodeName":"kube"}}' -- sh -c 'sleep 9 & kill $! && echo OK'
 ```
 
-Conséquence : un logiciel qui arrête ou recharge ses processus fils par signal échoue. Cas connu : l'init Bitnami de MongoDB, qui ne peut pas stopper son `mongod` temporaire, donc le replicaset n'est jamais initialisé. Contournement actuel : `appArmorProfile: Unconfined` sur les pods concernés (voir [`values/storage/mongodb/values.yaml`](../src/kubernetes/values/storage/mongodb/values.yaml)). À appliquer à tout pod qui présente ce symptôme, en attendant un correctif du profil côté Ubuntu ou containerd.
+Conséquence : un logiciel qui arrête ou recharge ses processus fils par signal échoue. Cas connus :
+
+- l'init Bitnami de **MongoDB**, qui ne peut pas stopper son `mongod` temporaire, donc le replicaset n'est jamais initialisé. Contournement : `appArmorProfile: Unconfined` (voir [`values/storage/mongodb/values.yaml`](../src/kubernetes/values/storage/mongodb/values.yaml)) ;
+- **rsyslog dans Postfix** (`could not open config file '/tmp/rsyslog.conf': Permission denied`) : Postfix tourne alors sans journal. `Unconfined` ne règle **pas** ce cas : le processus non confiné bascule sur le profil AppArmor `rsyslogd` de l'hôte, qui refuse aussi le fichier. Solution retenue : Postfix écrit son journal directement sur la sortie standard (`POSTFIX_maillog_file=/dev/stdout` dans [`charts/postfix`](../src/kubernetes/charts/postfix/templates/deployment.yaml)), sans rsyslog ; l'erreur rsyslog au démarrage est sans conséquence. À appliquer à tout pod qui présente ce symptôme, en attendant un correctif du profil côté Ubuntu ou containerd.
 
 Les workers doivent aussi rester à la même version de k3s que le master (`ntiers-lilian` est encore en v1.37.2+k3s1).
 
@@ -131,3 +134,8 @@ Avec la stratégie `RollingUpdate` par défaut, un StatefulSet **ne remplace pas
 | Seuls les pods qui n'ont besoin que de leur propre nœud fonctionnent | Idem |
 | `ip route \| grep 10.42` sur un nœud ne montre que son propre sous-réseau, `bridge fdb show dev flannel.1` est vide | Flannel a recréé `flannel.1` sans reprogrammer les pairs (voir « Pièges ») |
 | `ImagePullBackOff` sur un seul nœud : `lookup registry-1.docker.io: Try again` | Le DNS de l'hôte est capturé par un hostPort 53 (BIND sans `hostPort.hostIP`) |
+
+## Release k3s `gateway-api-crd` en échec en boucle
+
+`helm list -A --failed` montre `kube-system/gateway-api-crd` en `failed`, avec des centaines de révisions (`invalid client update option(s): forceConflicts enabled when serverSideApply disabled`). C'est le contrôleur Helm **intégré à k3s** (pas nos helmfiles) qui retente toutes les ~10 s depuis la montée de version de `kube` en v1.37.3 : sa commande `helm upgrade` combine deux options incompatibles. Sans effet sur le projet : les CRD Gateway API v1.6.1 restent installées, et Helm ne garde que les 10 dernières révisions. Correctif à faire sur `kube` (pas d'accès depuis les postes) : mettre k3s à jour dès qu'une version corrige ce contrôleur.
+
