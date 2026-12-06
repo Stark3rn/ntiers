@@ -19,6 +19,10 @@ switch ($path) {
         require __DIR__ . '/../src/pages/jokes.php';
         break;
 
+    case '/memes':
+        require __DIR__ . '/../src/pages/memes.php';
+        break;
+
     default:
         http_response_code(404);
         require __DIR__ . '/../src/pages/not-found.php';

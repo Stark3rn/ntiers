@@ -2,9 +2,21 @@
 
 helmfiles:
   - path: dns/bind/helmfile.yaml
+  # Sécurité du transport, avant toute application (un pod n'est injecté dans le
+  # mesh qu'à sa création) :
+  # 1. linkerd-crds crée le namespace linkerd ;
+  # 2. stepca (hors mesh) y publie la CA émettrice du mesh, signée par sa racine ;
+  # 3. linkerd démarre sur cette CA et active l'injection des namespaces ;
+  # 4. cert-manager + ClusterIssuer ACME stepca : certificats HTTPS des Ingress.
+  - path: mesh/linkerd-crds/helmfile.yaml
+  - path: security/stepca/helmfile.yaml
+  - path: mesh/linkerd/helmfile.yaml
+  - path: security/cert-manager/helmfile.yaml
+  - path: security/stepca-issuer/helmfile.yaml
   - path: storage/mongodb/helmfile.yaml
   - path: storage/redis/helmfile.yaml
-  - path: storage/haproxy/helmfile.yaml
+  - path: storage/haproxy-mongodb/helmfile.yaml
+  - path: storage/haproxy-redis/helmfile.yaml
   - path: static-web/nfs-server/helmfile.yaml
   - path: static-web/apache/helmfile.yaml
   - path: core-web/php-fpm/helmfile.yaml
@@ -21,6 +33,7 @@ helmfiles:
   - path: elk/elasticsearch/helmfile.yaml
   - path: elk/logstash/helmfile.yaml
   - path: elk/kibana/helmfile.yaml
+  # Logs de tous les pods (DaemonSet) -> Logstash
+  - path: elk/filebeat/helmfile.yaml
   - path: security/trivy/helmfile.yaml
   - path: security/wazuh/helmfile.yaml
-  - path: security/stepca/helmfile.yaml

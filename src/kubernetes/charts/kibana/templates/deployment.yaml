@@ -62,3 +62,28 @@ spec:
             periodSeconds: 10
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+        {{- if .Values.dataViews }}
+        # Crée (ou met à jour, ids fixes) les data views une fois Kibana prêt,
+        # puis reste en veille : rien à cliquer après une réinstallation.
+        - name: data-views
+          image: {{ .Values.setup.image }}
+          env:
+            - name: ELASTIC_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.elasticsearch.credentialsSecret }}, key: ELASTIC_PASSWORD }
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              K=http://127.0.0.1:5601
+              until curl -sf -u "elastic:$ELASTIC_PASSWORD" "$K/api/status" | grep -q '"level":"available"'; do sleep 10; done
+              {{- range .Values.dataViews }}
+              curl -sf -o /dev/null -u "elastic:$ELASTIC_PASSWORD" -H 'kbn-xsrf: true' -H 'Content-Type: application/json' \
+                -X POST "$K/api/data_views/data_view" \
+                -d {{ dict "override" true "data_view" (dict "id" .id "name" .name "title" .pattern "timeFieldName" "@timestamp") | toJson | squote }} \
+                && echo "data view {{ .name }} : OK" || echo "data view {{ .name }} : ÉCHEC"
+              {{- end }}
+              exec sleep infinity
+          resources:
+            requests: { cpu: 5m, memory: 16Mi }
+            limits: { memory: 32Mi }
+        {{- end }}

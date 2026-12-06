@@ -1,19 +1,14 @@
+# HAProxy dédié à Redis : load balancer TCP devant le master Redis.
 replicaCount: 2
 
 containerPorts:
-  - name: mongodb
-    containerPort: 27017
   - name: redis
     containerPort: 6379
 
 service:
   type: ClusterIP
-  clusterIP: 10.43.39.92   # hap.riz-goler.fr (et mdb.riz-goler.fr)
+  clusterIP: 10.43.39.93   # hap-redis.riz-goler.fr
   ports:
-    - name: mongodb
-      port: 27017
-      targetPort: mongodb
-      protocol: TCP
     - name: redis
       port: 6379
       targetPort: redis
@@ -24,9 +19,7 @@ configuration: |
       log stdout format raw local0
       maxconn 4096
 
-  # kube-dns relaie riz-goler.fr vers BIND (coredns-custom) : rd.riz-goler.fr
-  # passe donc par BIND. Les pods MongoDB (headless, IP éphémères) restent
-  # résolus par kube-dns : exception, cf. docs/dns.md.
+  # kube-dns relaie riz-goler.fr vers BIND (coredns-custom).
   resolvers kube
       nameserver dns 10.43.0.10:53
       accepted_payload_size 8192
@@ -38,16 +31,6 @@ configuration: |
       timeout connect 5s
       timeout client  1m
       timeout server  1m
-
-  frontend fe_mongodb
-      bind *:27017
-      default_backend be_mongodb
-
-  backend be_mongodb
-      balance roundrobin
-      option tcp-check
-      server mongodb-0 mongodb-0.mongodb-headless.storage.svc.cluster.local:27017 check resolvers kube init-addr none
-      server mongodb-1 mongodb-1.mongodb-headless.storage.svc.cluster.local:27017 check resolvers kube init-addr none
 
   frontend fe_redis
       bind *:6379
@@ -64,3 +47,14 @@ resources:
   limits:
     cpu: 200m
     memory: 128Mi
+
+# Linkerd (mTLS) : la NetworkPolicy créée par le chart Bitnami n'autorise que le
+# port applicatif. Le proxy du pod doit aussi être joignable :
+# - 4143 : trafic mTLS des ports « opaques » (6379...), envoyé directement au
+#   port du proxy (sinon « Connection refused » côté client) ;
+# - 4191 : métriques et santé du proxy.
+networkPolicy:
+  extraIngress:
+    - ports:
+        - { port: 4143, protocol: TCP }
+        - { port: 4191, protocol: TCP }

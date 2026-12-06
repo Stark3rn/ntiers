@@ -11,13 +11,21 @@ function env(string $name, ?string $default = null): ?string
 /**
  * @return array{0: MongoDB\Driver\Manager, 1: string} [manager, "db.collection"]
  */
-function mongo_jokes_collection(): array
+function mongo_collection(string $collection): array
 {
     $uri = env('MONGODB_URI', 'mongodb://localhost:27017/ntiers');
     $database = env('MONGODB_DATABASE', 'ntiers');
     $manager = new MongoDB\Driver\Manager($uri);
 
-    return [$manager, $database . '.jokes'];
+    return [$manager, $database . '.' . $collection];
+}
+
+/**
+ * @return array{0: MongoDB\Driver\Manager, 1: string} [manager, "db.collection"]
+ */
+function mongo_jokes_collection(): array
+{
+    return mongo_collection('jokes');
 }
 
 const JOKES_CACHE_KEY = 'ntiers:jokes:latest';
@@ -56,7 +64,7 @@ function redis_client(): ?Redis
 function render(string $template, array $vars = []): void
 {
     extract($vars, EXTR_SKIP);
-    $staticBase = $staticBase ?? env('STATIC_BASE_URL', 'http://nfs.riz-goler.fr');
+    $staticBase = $staticBase ?? env('STATIC_BASE_URL', 'https://nfs.riz-goler.fr');
 
     require __DIR__ . '/../templates/layout-start.php';
     require __DIR__ . '/../templates/' . $template . '.php';

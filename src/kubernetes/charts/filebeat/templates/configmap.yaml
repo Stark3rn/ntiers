@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "filebeat.fullname" . }}
+  labels:
+    {{- include "filebeat.labels" . | nindent 4 }}
+data:
+  filebeat.yml: |
+    filebeat.inputs:
+      # Logs de tous les conteneurs du nœud (format CRI de containerd).
+      - type: filestream
+        id: kubernetes-containers
+        paths:
+          - /var/log/containers/*.log
+        prospector.scanner.symlinks: true
+        parsers:
+          - container: ~
+        tags: ["kubernetes"]
+        processors:
+          - add_kubernetes_metadata:
+              host: ${NODE_NAME}
+              matchers:
+                - logs_path:
+                    logs_path: "/var/log/containers/"
+          {{- with .Values.excludeNamespaces }}
+          - drop_event:
+              when:
+                or:
+                  {{- range . }}
+                  - equals: { kubernetes.namespace: {{ . | quote }} }
+                  {{- end }}
+          {{- end }}
+
+    processors:
+      - add_host_metadata: { netinfo.enabled: false }
+      - drop_fields:
+          fields: ["agent.ephemeral_id", "ecs", "input", "log.offset"]
+          ignore_missing: true
+
+    output.logstash:
+      hosts: {{ toJson .Values.logstash.hosts }}
+
+    logging.level: warning
+    # Pas de setup de templates/dashboards : c'est Logstash qui indexe.
+    setup.template.enabled: false
+    setup.ilm.enabled: false

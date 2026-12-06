@@ -1,0 +1,7 @@
+releases:
+  - name: stepca-issuer
+    namespace: cert-manager
+    createNamespace: true
+    chart: ../../../charts/stepca-issuer
+    values:
+      - ../../../values/security/stepca-issuer/values.yaml

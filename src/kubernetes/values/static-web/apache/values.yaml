@@ -14,6 +14,10 @@ ingress:
   enabled: true
   className: traefik
   host: "nfs.riz-goler.fr"
+  # HTTPS par StepCA (cert-manager) + redirection HTTP -> HTTPS.
+  tls:
+    enabled: true
+    clusterIssuer: stepca
 
 files:
   about-html: |
@@ -29,10 +33,11 @@ files:
     <body>
     <header>
       <nav>
-        <a href="http://web.riz-goler.fr/"><img src="/logo/riz-goler-reduit.svg" alt="Riz-Goler" class="nav-logo"></a>
-        <a href="http://web.riz-goler.fr/">Accueil</a>
+        <a href="https://web.riz-goler.fr/"><img src="/logo/riz-goler-reduit.svg" alt="Riz-Goler" class="nav-logo"></a>
+        <a href="https://web.riz-goler.fr/">Accueil</a>
         <a href="/about.html" class="active">À propos</a>
-        <a href="http://web.riz-goler.fr/blagues">Blagues</a>
+        <a href="https://web.riz-goler.fr/blagues">Blagues</a>
+        <a href="https://web.riz-goler.fr/memes">Memes</a>
       </nav>
     </header>
     <main>
@@ -201,6 +206,44 @@ files:
       font-size: 0.85rem;
       color: var(--rg-blue-dark);
       font-weight: 700;
+    }
+
+    .memes-grid {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 0.8rem;
+    }
+
+    .memes-grid li {
+      background: #fff;
+      padding: 0.6rem;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+
+    .memes-grid img {
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+      display: block;
+    }
+
+    .memes-grid p {
+      margin: 0.4rem 0 0;
+      font-weight: 700;
+    }
+
+    .memes-grid .author {
+      font-size: 0.85rem;
+      color: var(--rg-blue-dark);
+      font-weight: 700;
+    }
+
+    .joke-form input[type="file"] {
+      font-family: inherit;
     }
 
     footer {

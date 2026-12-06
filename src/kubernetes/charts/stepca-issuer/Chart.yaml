@@ -1,0 +1,5 @@
+apiVersion: v2
+name: stepca-issuer
+description: ClusterIssuer cert-manager (ACME) qui fait signer les certificats par StepCA
+type: application
+version: 0.1.0

@@ -33,12 +33,12 @@ livenessProbe:
 readinessProbe:
   timeoutSeconds: 15
 
-# TEMPORAIRE : sur le nœud `kube` (k3s v1.36.5 / containerd 2.3.4, Ubuntu 26.04,
-# AppArmor 5), le profil cri-containerd.apparmor.d interdit à un conteneur
-# d'envoyer un signal à ses propres processus. Le script d'init Bitnami ne peut
-# alors pas arrêter son mongod (`kill: Permission denied`) et le replicaset
-# n'est jamais initialisé. À retirer une fois k3s mis à jour sur `kube`
-# (cf. docs/k3s-cluster.md, « Version de k3s et AppArmor »).
+# CONTOURNEMENT : sur les nœuds au noyau Ubuntu récent (kube, kbs), le profil
+# AppArmor cri-containerd.apparmor.d interdit à un conteneur d'envoyer un signal
+# à ses propres processus. Le script d'init Bitnami ne peut alors pas arrêter
+# son mongod (`kill: Permission denied`) et le replicaset n'est jamais
+# initialisé. Indépendant de la version de k3s (cf. docs/k3s-cluster.md,
+# « AppArmor : signaux bloqués dans les conteneurs »).
 podSecurityContext:
   appArmorProfile:
     type: Unconfined
@@ -46,3 +46,14 @@ arbiter:
   podSecurityContext:
     appArmorProfile:
       type: Unconfined
+
+# Linkerd (mTLS) : la NetworkPolicy créée par le chart Bitnami n'autorise que le
+# port applicatif. Le proxy du pod doit aussi être joignable :
+# - 4143 : trafic mTLS des ports « opaques » (6379...), envoyé directement au
+#   port du proxy (sinon « Connection refused » côté client) ;
+# - 4191 : métriques et santé du proxy.
+networkPolicy:
+  extraIngress:
+    - ports:
+        - { port: 4143, protocol: TCP }
+        - { port: 4191, protocol: TCP }

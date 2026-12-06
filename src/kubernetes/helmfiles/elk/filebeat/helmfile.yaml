@@ -1,0 +1,7 @@
+releases:
+  - name: filebeat
+    namespace: elk
+    createNamespace: true
+    chart: ../../../charts/filebeat
+    values:
+      - ../../../values/elk/filebeat/values.yaml

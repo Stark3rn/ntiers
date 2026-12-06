@@ -14,6 +14,20 @@ spec:
       labels:
         {{- include "php-fpm.selectorLabels" . | nindent 8 }}
     spec:
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.nfs.enabled }}
+      initContainers:
+        # Dossier des memes sur le partage, inscriptible par php-fpm (www-data).
+        - name: memes-dir
+          image: {{ .Values.nfs.initImage }}
+          command: ["sh", "-c", "mkdir -p /share/{{ .Values.nfs.memesSubdir }} && chown {{ .Values.nfs.uid }}:{{ .Values.nfs.uid }} /share/{{ .Values.nfs.memesSubdir }} && chmod 755 /share/{{ .Values.nfs.memesSubdir }}"]
+          volumeMounts:
+            - name: static-share
+              mountPath: /share
+      {{- end }}
       containers:
         - name: php-fpm
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
@@ -21,9 +35,24 @@ spec:
           ports:
             - name: fastcgi
               containerPort: 9000
-          {{- with .Values.env }}
           env:
+            {{- if .Values.nfs.enabled }}
+            - name: MEMES_DIR
+              value: {{ printf "%s/%s" .Values.nfs.mountPath .Values.nfs.memesSubdir | quote }}
+            {{- end }}
+            {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if .Values.nfs.enabled }}
+          volumeMounts:
+            - name: static-share
+              mountPath: {{ .Values.nfs.mountPath }}
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+      {{- if .Values.nfs.enabled }}
+      volumes:
+        - name: static-share
+          persistentVolumeClaim:
+            claimName: {{ include "php-fpm.fullname" . }}-nfs-pvc
+      {{- end }}

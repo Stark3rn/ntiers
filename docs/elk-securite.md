@@ -17,7 +17,32 @@ kubectl get pods -n elk; kubectl get pods -n security
 kubectl -n elk logs deploy/logstash -c es-setup     # doit finir par "OK"
 kubectl -n elk logs deploy/kibana -c es-setup       # doit finir par "OK"
 kubectl -n security exec wazuh-manager-0 -c wazuh-manager -- /var/ossec/bin/agent_control -l
+kubectl -n elk get ds filebeat                      # un pod filebeat par nœud, tous prêts
+kubectl -n elk logs deploy/kibana -c data-views     # "data view ... : OK"
 ```
+
+### Logs des pods dans Kibana
+
+Discover > data view **Logs des pods (k8s)** (`riz-k8s-*`). Filtres utiles :
+
+| Besoin | Requête KQL |
+|:-------|:------------|
+| Un namespace | `kubernetes.namespace : "core-web"` |
+| Un déploiement | `kubernetes.deployment.name : "php-fpm"` |
+| Un nœud | `kubernetes.node.name : "kbs"` |
+| Les erreurs | `message : (error or exception or fatal)` |
+| La sortie d'erreur seule | `stream : "stderr"` |
+
+Ajouter la colonne `kubernetes.pod.name` pour savoir quel réplica a écrit la ligne. Rétention : 7 jours.
+
+Vérifier la chaîne de bout en bout :
+
+```bash
+curl -sk https://web.riz-goler.fr/?probe=test-logs >/dev/null
+# quelques secondes plus tard, dans Discover (riz-k8s-*) : message : "probe=test-logs"
+```
+
+Si des logs de pods arrivent dans `riz-beats-*` au lieu de `riz-k8s-*`, filebeat a parlé à un ancien pod Logstash (pipeline précédent) pendant un déploiement : le helmfile de Logstash attend désormais son nouveau pod (`wait: true`).
 
 ## Raccorder une machine
 

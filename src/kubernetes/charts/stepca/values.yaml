@@ -15,6 +15,23 @@ init:
   provisionerName: admin
   acme: true
 
+# Publie le certificat racine dans un ConfigMap du namespace (sidecar).
+publishRoot:
+  enabled: true
+  configMapName: stepca-root
+  image: curlimages/curl:8.10.1
+
+# CA émettrice de Linkerd (mTLS) signée par la racine, publiée dans le
+# namespace du mesh (qui doit exister : release linkerd-crds avant stepca).
+linkerdIssuer:
+  enabled: false
+  namespace: linkerd
+  secretName: linkerd-identity-issuer
+  validity: 8760h      # 1 an
+  renewBefore: 720h    # régénérée 30 jours avant expiration
+  # Webhooks Linkerd dont le certificat TLS (Secret <nom>-k8s-tls) est émis ici.
+  webhooks: [linkerd-proxy-injector, linkerd-sp-validator, linkerd-policy-validator]
+
 service:
   clusterIP: ""
   port: 9000

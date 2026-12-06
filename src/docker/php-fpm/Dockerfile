@@ -6,6 +6,8 @@ RUN apk add --no-cache openssl \
     && docker-php-ext-enable redis mongodb \
     && apk del .build-deps
 
+COPY uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+
 WORKDIR /app
 
 COPY app/ ./

@@ -1,0 +1,6 @@
+name: stepca
+acmeServer: https://ca.riz-goler.fr:9000/acme/acme/directory
+rootConfigMap:
+  namespace: security
+  name: stepca-root
+ingressClassName: traefik

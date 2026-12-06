@@ -1,0 +1,5 @@
+apiVersion: v2
+name: traefik-config
+description: Surcharge du Traefik embarqué de k3s (HelmChartConfig) - injection Linkerd
+type: application
+version: 0.1.0

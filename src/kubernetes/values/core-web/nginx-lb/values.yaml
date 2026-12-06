@@ -14,6 +14,10 @@ ingress:
   enabled: true
   className: traefik
   host: "web.riz-goler.fr"
+  # HTTPS par StepCA (cert-manager) + redirection HTTP -> HTTPS.
+  tls:
+    enabled: true
+    clusterIssuer: stepca
 
 phpFpm:
   host: php.riz-goler.fr   # résolu par BIND -> 10.43.89.247

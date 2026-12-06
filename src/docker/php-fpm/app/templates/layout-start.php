@@ -14,6 +14,7 @@
     <a href="/">Accueil</a>
     <a href="<?= htmlspecialchars($staticBase, ENT_QUOTES, 'UTF-8') ?>/about.html">À propos</a>
     <a href="/blagues">Blagues</a>
+    <a href="/memes">Memes</a>
   </nav>
 </header>
 <main>

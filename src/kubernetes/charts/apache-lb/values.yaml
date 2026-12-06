@@ -11,10 +11,10 @@ serverName: alb.riz-goler.fr
 
 # Pas d'Ingress Traefik : l'Entry Point est ce Service lui-même.
 service:
-  type: NodePort
+  type: ClusterIP
   clusterIP: ""
   port: 80
-  nodePort: 30080
+  nodePort: ""        # seulement si type: NodePort
 
 backends:
   varnish: { host: vrn.riz-goler.fr, port: 8080 }
@@ -54,7 +54,9 @@ httpdConf: |
 
   ProxyRequests Off
   ProxyPreserveHost On
-  RequestHeader set X-Forwarded-Proto "http"
+  # Garder le schéma transmis par Traefik (https) ; "http" seulement en accès
+  # direct (port-forward, NodePort). Keycloak en déduit ses URL (KC_PROXY_HEADERS).
+  RequestHeader setifempty X-Forwarded-Proto "http"
 
   <Proxy "*">
       Require all granted

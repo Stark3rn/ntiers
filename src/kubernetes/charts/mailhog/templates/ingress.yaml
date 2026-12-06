@@ -1,13 +1,4 @@
-{{- if .Values.ingress.enabled }}
-# Accès depuis les postes : Traefik sur l'IP Tailscale des nœuds (cf. docs/acces-postes.md).
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: {{ include "mailhog.fullname" . }}
-  labels:
-    {{- include "mailhog.labels" . | nindent 4 }}
-spec:
-  ingressClassName: {{ .Values.ingress.className }}
+{{- define "mailhog.ingressRules" }}
   rules:
     - host: {{ .Values.ingress.host | quote }}
       http:
@@ -19,4 +10,59 @@ spec:
                 name: {{ include "mailhog.fullname" . }}
                 port:
                   name: web
+{{- end }}
+{{- if .Values.ingress.enabled }}
+# Accès depuis les postes : Traefik sur l'IP Tailscale des nœuds (cf. docs/acces-postes.md).
+{{- $tls := .Values.ingress.tls | default dict }}
+{{- $name := include "mailhog.fullname" . }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "mailhog.labels" . | nindent 4 }}
+  {{- if $tls.enabled }}
+  annotations:
+    # Certificat signé par StepCA (cert-manager, ACME http-01).
+    cert-manager.io/cluster-issuer: {{ $tls.clusterIssuer | quote }}
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if $tls.enabled }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.host | quote }}
+      secretName: {{ $name }}-tls
+  {{- end }}
+{{- include "mailhog.ingressRules" . }}
+{{- if $tls.enabled }}
+---
+# HTTP (port 80) : redirection permanente vers HTTPS. Le défi ACME
+# (/.well-known/acme-challenge/...), plus précis, reste prioritaire chez Traefik.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $name }}-redirect-https
+  labels:
+    {{- include "mailhog.labels" . | nindent 4 }}
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}-http
+  labels:
+    {{- include "mailhog.labels" . | nindent 4 }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: {{ printf "%s-%s-redirect-https@kubernetescrd" .Release.Namespace $name }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+{{- include "mailhog.ingressRules" . }}
+{{- end }}
 {{- end }}

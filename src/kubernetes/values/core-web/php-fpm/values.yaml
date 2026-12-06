@@ -9,19 +9,28 @@ service:
   clusterIP: 10.43.89.247   # php.riz-goler.fr
   port: 9000
 
+# Memes : écrits sur le partage NFS du site statique (dossier memes/), servis
+# par Apache sous https://nfs.riz-goler.fr/memes/. Même exception que pour
+# Apache : le kubelet monte le NFS depuis l'hôte, donc IP figée du nfs-server
+# (nfsd.riz-goler.fr), cf. docs/dns.md.
+nfs:
+  enabled: true
+  server: "10.43.26.41"
+  path: "/"
+
 env:
   - name: REDIS_HOST
-    value: hap.riz-goler.fr
+    value: hap-redis.riz-goler.fr
   - name: REDIS_PORT
     value: "6379"
   - name: REDIS_PASSWORD
     value: "changeme-redis"
   - name: MONGODB_URI
-    value: "mongodb://ntiers:changeme-mongodb-user@hap.riz-goler.fr:27017/ntiers"
+    value: "mongodb://ntiers:changeme-mongodb-user@hap-mongo.riz-goler.fr:27017/ntiers"
   - name: MONGODB_DATABASE
     value: "ntiers"
   - name: STATIC_BASE_URL
-    value: "http://nfs.riz-goler.fr"
+    value: "https://nfs.riz-goler.fr"
 
 resources:
   requests:

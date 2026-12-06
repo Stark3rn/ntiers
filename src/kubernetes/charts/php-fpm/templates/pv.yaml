@@ -1,0 +1,37 @@
+{{- if .Values.nfs.enabled }}
+# Partage NFS du site statique, monté pour y écrire les memes envoyés par les
+# visiteurs (servis ensuite par l'Apache statique sous /memes/).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ include "php-fpm.fullname" . }}-nfs-pv
+  labels:
+    {{- include "php-fpm.labels" . | nindent 4 }}
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4
+  nfs:
+    server: {{ .Values.nfs.server }}
+    path: {{ .Values.nfs.path }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "php-fpm.fullname" . }}-nfs-pvc
+  labels:
+    {{- include "php-fpm.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: {{ include "php-fpm.fullname" . }}-nfs-pv
+  resources:
+    requests:
+      storage: 1Gi
+{{- end }}

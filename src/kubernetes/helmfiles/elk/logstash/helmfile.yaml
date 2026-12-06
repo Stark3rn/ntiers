@@ -2,6 +2,10 @@ releases:
   - name: logstash
     namespace: elk
     createNamespace: true
+    # Attendre le nouveau pod (nouveau pipeline) avant de déployer filebeat :
+    # sinon l'ancien pod reçoit les logs des pods et les range dans riz-beats.
+    wait: true
+    timeout: 600
     chart: ../../../charts/logstash
     values:
       - ../../../values/elk/logstash/values.yaml

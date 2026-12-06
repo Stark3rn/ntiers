@@ -1,0 +1,7 @@
+# Logs de tous les pods -> Logstash (log.riz-goler.fr:5044) -> index
+# riz-k8s-AAAA.MM.JJ (rétention 7 jours, cf. values/elk/logstash).
+logstash:
+  hosts: ["log.riz-goler.fr:5044"]
+
+# Exemple pour ignorer un namespace bavard : excludeNamespaces: ["kube-system"]
+excludeNamespaces: []

@@ -1,19 +1,24 @@
 replicaCount: 1
 
 service:
-  type: NodePort            # pas de Traefik : l'Entry Point est ce Service
+  # Plus de NodePort (HTTP en clair sur les nœuds) : tout passe par Traefik en
+  # HTTPS. Test sans DNS : kubectl -n entry-point port-forward svc/apache-lb 18080:80
+  type: ClusterIP
   clusterIP: 10.43.100.10   # apache-lb.riz-goler.fr (alb.* est pris par l'ingress)
   port: 80
-  nodePort: 30080           # http://<IP du nœud>:30080
 
 serverName: alb.riz-goler.fr
 
-# Depuis les postes : http://alb.riz-goler.fr (Traefik, port 80). Le NodePort
-# 30080 reste disponible (http://<IP du nœud>:30080).
+# Depuis les postes : https://alb.riz-goler.fr (Traefik, port 443 ; le port 80
+# redirige vers HTTPS).
 ingress:
   enabled: true
   className: traefik
   host: alb.riz-goler.fr
+  # HTTPS par StepCA (cert-manager) + redirection HTTP -> HTTPS.
+  tls:
+    enabled: true
+    clusterIssuer: stepca
 
 backends:
   varnish: { host: vrn.riz-goler.fr, port: 8080 }
