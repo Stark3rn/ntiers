@@ -1,0 +1,25 @@
+replicaCount: 1
+
+image:
+  repository: mailhog/mailhog
+  tag: v1.0.1
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  clusterIP: ""
+  smtpPort: 1025
+  webPort: 8025
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+
+# Ingress Traefik (accès depuis les postes).
+ingress:
+  enabled: false
+  className: traefik
+  host: ""

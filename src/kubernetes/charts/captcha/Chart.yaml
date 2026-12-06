@@ -1,0 +1,6 @@
+apiVersion: v2
+name: captcha
+description: "Service captcha de ntiers (OIDC) : Django + django-simple-captcha"
+type: application
+version: 0.1.0
+appVersion: "1.0"

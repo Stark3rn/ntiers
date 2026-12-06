@@ -1,0 +1,6 @@
+apiVersion: v2
+name: mailhog
+description: "MailHog de ntiers (Mail) : serveur SMTP de capture + interface web"
+type: application
+version: 0.1.0
+appVersion: "1.0.1"

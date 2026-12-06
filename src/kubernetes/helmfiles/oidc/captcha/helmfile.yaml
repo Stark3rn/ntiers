@@ -1,0 +1,7 @@
+releases:
+  - name: captcha
+    namespace: oidc
+    createNamespace: true
+    chart: ../../../charts/captcha
+    values:
+      - ../../../values/oidc/captcha/values.yaml

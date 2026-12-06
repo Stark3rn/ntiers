@@ -79,7 +79,7 @@ namedConf: |
 # Zone riz-goler.fr  --  carte nom -> IP complète : docs/dns.md
 #
 # Deux familles d'adresses :
-#   * IP de nœud Tailscale (accessibles depuis les postes) : ns1, dns, web, nfs, kiba.
+#   * IP de nœud Tailscale (accessibles depuis les postes) : ns1, dns, web, nfs, kiba, alb, mhg.
 #     Traefik route sur l'en-tête Host : le nom DOIT être celui de `ingress.host`.
 #       ntiers-lilian 100.116.195.94 | kube 100.117.159.127 | kbs 100.108.118.15 (NotReady)
 #   * ClusterIP de Service (fixées dans le values de chaque service, valables
@@ -89,8 +89,13 @@ zone:
   name: riz-goler.fr
   adminEmail: admin.riz-goler.fr
   ttl: 300
-  serial: 2026120601   # à incrémenter à chaque modification (YYYYMMDDNN)
+  serial: 2026120604   # à incrémenter à chaque modification (YYYYMMDDNN)
   records:
+    - comment: "MX du domaine riz-goler.fr vers Postfix"
+      name: "@"
+      type: MX
+      value: "10 post.riz-goler.fr."
+
     - comment: "DNS : hostPort 53 sur le nœud kube uniquement"
       name: ns1
       values: [100.117.159.127]
@@ -103,6 +108,10 @@ zone:
     - name: nfs            # ingress d'apache (site statique)
       values: *traefik
     - name: kiba           # ingress de kibana
+      values: *traefik
+    - name: alb            # ingress d'apache-lb (Entry Point)
+      values: *traefik
+    - name: mhg            # ingress de mailhog (interface web)
       values: *traefik
 
     - comment: "Core Web Application (ClusterIP)"
@@ -141,6 +150,21 @@ zone:
     - name: wzh            # wazuh (manager)
       value: 10.43.17.26
 
+    - comment: "Entry Point, frontal cache, OIDC, mail (ClusterIP, Alain)"
+      name: apache-lb      # Apache LB (nom ajouté : alb.* est pris par l'ingress ; NodePort 30080)
+      value: 10.43.100.10
+    - name: vrn            # Varnish
+      value: 10.43.100.11
+    - name: sqd            # Squid
+      value: 10.43.100.12
+    - name: kclk           # Keycloak
+      value: 10.43.100.13
+    - name: captcha        # Django captcha
+      value: 10.43.100.14
+    - name: post           # Postfix
+      value: 10.43.100.15
+    - name: mailhog        # MailHog SMTP 1025 / web 8025 (nom ajouté : mhg.* est pris par l'ingress)
+      value: 10.43.100.16
+
     # ---- Pas encore déployés : ajouter l'enregistrement avec la ClusterIP figée
-    # ---- de leur Service (cf. docs/dns.md) : alb, vrn, sqd, kclk, captcha,
-    # ---- post, mhg, up
+    # ---- de leur Service (cf. docs/dns.md) : up

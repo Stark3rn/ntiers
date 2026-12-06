@@ -1,0 +1,22 @@
+{{- if .Values.ingress.enabled }}
+# Accès depuis les postes : Traefik sur l'IP Tailscale des nœuds (cf. docs/acces-postes.md).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "apache-lb.fullname" . }}
+  labels:
+    {{- include "apache-lb.labels" . | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "apache-lb.fullname" . }}
+                port:
+                  name: http
+{{- end }}

@@ -1,0 +1,18 @@
+replicaCount: 1
+
+service:
+  clusterIP: 10.43.100.11   # vrn.riz-goler.fr
+  port: 8080
+
+cacheSize: 128m
+
+backends:
+  web:    { host: nlb.riz-goler.fr,    port: 80 }   # nginx-lb (Lilian)
+  static: { host: apache.riz-goler.fr, port: 80 }   # apache   (Lilian)
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 192Mi
+  limits:
+    memory: 384Mi

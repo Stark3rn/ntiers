@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "captcha.fullname" . }}
+  labels:
+    {{- include "captcha.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "captcha.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "captcha.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/app: {{ .Files.Get "files/captcha_app.py" | sha256sum }}
+    spec:
+      containers:
+        - name: captcha
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["sh", "/app/start.sh"]
+          env:
+            - name: SECRET_KEY
+              value: {{ .Values.secretKey | quote }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+          # pip install au démarrage : jusqu'à ~1-2 min avant que le service réponde.
+          startupProbe:
+            httpGet:
+              path: /captcha/healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /captcha/healthz
+              port: http
+            periodSeconds: 10
+          volumeMounts:
+            - name: app
+              mountPath: /app
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: app
+          configMap:
+            name: {{ include "captcha.fullname" . }}-app

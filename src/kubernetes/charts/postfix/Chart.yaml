@@ -1,0 +1,6 @@
+apiVersion: v2
+name: postfix
+description: "Postfix de ntiers (Mail) : relaie tout vers MailHog"
+type: application
+version: 0.1.0
+appVersion: "latest"
