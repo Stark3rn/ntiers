@@ -18,8 +18,18 @@ kubectl -n elk logs deploy/logstash -c es-setup     # doit finir par "OK"
 kubectl -n elk logs deploy/kibana -c es-setup       # doit finir par "OK"
 kubectl -n security exec wazuh-manager-0 -c wazuh-manager -- /var/ossec/bin/agent_control -l
 kubectl -n elk get ds filebeat                      # un pod filebeat par nœud, tous prêts
-kubectl -n elk logs deploy/kibana -c data-views     # "data view ... : OK"
+kubectl -n elk logs deploy/kibana -c data-views     # "data view ... : OK" puis "dashboard wazuh : OK"
 ```
+
+### Dashboard Wazuh dans Kibana
+
+https://kiba.riz-goler.fr/ > Analytics > Dashboards > **Wazuh - Alertes de sécurité** (lien direct : `https://kiba.riz-goler.fr/app/dashboards#/view/riz-wazuh-dashboard`). Il est importé automatiquement au démarrage de Kibana (sidecar `data-views`, ids fixes) : rien à recréer après une réinstallation.
+
+Contenu (24 h par défaut, rafraîchi chaque minute) : nombre d'alertes, alertes moyennes (niveau 7-11) et critiques (12+), agents actifs, histogramme par niveau, groupes de règles, tactiques MITRE ATT&CK, alertes par agent, règles les plus déclenchées et dernières alertes. Cliquer sur une valeur filtre tout le dashboard.
+
+Le dashboard est généré par [`scripts/kibana-wazuh-dashboard.py`](../src/kubernetes/scripts/kibana-wazuh-dashboard.py) : le modifier, régénérer `charts/kibana/files/dashboards/wazuh.ndjson`, puis `helmfile -f helmfiles/elk/kibana/helmfile.yaml apply`. Une modification faite à la main dans Kibana est écrasée au prochain redémarrage du pod : la dupliquer (*Duplicate*) pour la garder.
+
+Les champs utilisés (`rule.*`, `agent.*`, `location`) sont déclarés par l'index template `riz-wazuh` (posé par Logstash) : un panneau dont le champ n'a encore jamais été vu (ex. MITRE) reste vide au lieu d'afficher une erreur, à partir de l'index du lendemain du déploiement.
 
 ### Logs des pods dans Kibana
 

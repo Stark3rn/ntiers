@@ -27,3 +27,8 @@ resources: {}
 
 # Data views créées au démarrage (sidecar). id fixe -> idempotent.
 dataViews: []
+
+# Dashboards importés au démarrage (sidecar) : files/dashboards/<nom>.ndjson.
+# Ids fixes -> réimport idempotent. Les data views référencées doivent
+# figurer dans dataViews.
+dashboards: []

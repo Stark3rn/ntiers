@@ -32,3 +32,8 @@ dataViews:
   - { id: riz-syslog, name: "Syslog des machines",       pattern: "riz-syslog-*" }
   - { id: riz-beats,  name: "Filebeat des machines",     pattern: "riz-beats-*" }
   - { id: riz-all,    name: "Tout (riz-*)",              pattern: "riz-*" }
+
+# Dashboards importés automatiquement (charts/kibana/files/dashboards/<nom>.ndjson).
+# wazuh : Analytics > Dashboards > "Wazuh - Alertes de sécurité" (data view riz-wazuh).
+dashboards:
+  - wazuh

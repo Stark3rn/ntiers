@@ -31,6 +31,9 @@ env:
     value: "ntiers"
   - name: STATIC_BASE_URL
     value: "https://nfs.riz-goler.fr"
+  # Captcha exigé pour poster une blague ou un meme (appel serveur à serveur).
+  - name: CAPTCHA_URL
+    value: "http://captcha.riz-goler.fr:8000"
 
 resources:
   requests:

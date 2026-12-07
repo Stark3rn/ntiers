@@ -12,9 +12,9 @@ Les pages des services sont servies sous `*.riz-goler.fr`. Ce domaine n'existe p
 | https://alb.riz-goler.fr/                       | **Point d'entrée** : Apache LB -> Varnish -> site Riz-Goler | -                         |
 | https://alb.riz-goler.fr/auth/admin/            | Console Keycloak (Apache LB -> Squid) | `admin` / `admin.password` de `values/oidc/keycloak` |
 | https://alb.riz-goler.fr/captcha/               | Captcha (Apache LB -> Squid)         | -                                                |
-| https://web.riz-goler.fr/                       | Site Riz-Goler (nginx-lb, sans cache) : blagues, memes | -                                      |
+| https://web.riz-goler.fr/                       | Site Riz-Goler (nginx-lb, sans cache) : blagues, memes (envoi protégé par captcha) | -                                      |
 | https://nfs.riz-goler.fr/about.html             | Site statique (Apache / NFS), memes envoyés sous `/memes/` | -                          |
-| https://kiba.riz-goler.fr/                      | Kibana (logs, alertes Wazuh, rapports Trivy) | `elastic` / cf. [elk-securite.md](elk-securite.md#mots-de-passe) |
+| https://kiba.riz-goler.fr/                      | Kibana (logs, alertes Wazuh, rapports Trivy) ; dashboard **Wazuh - Alertes de sécurité** | `elastic` / cf. [elk-securite.md](elk-securite.md#mots-de-passe) |
 | https://mhg.riz-goler.fr/                       | MailHog : mails relayés par Postfix  | -                                                |
 
 Ces noms pointent sur les IP Tailscale des nœuds, où Traefik (ports 80 et 443) route selon le nom demandé. Toutes les pages sont en **HTTPS** (certificats StepCA, voir plus bas) ; les adresses `http://` redirigent vers `https://`. Entre les services, le trafic est aussi chiffré (mTLS Linkerd) : [securite-reseau.md](securite-reseau.md). **Il faut utiliser le nom, pas l'IP** : `http://100.117.159.127/` répond 404. Aucun service n'est exposé en HTTP direct sur les nœuds (plus de NodePort) : tout passe par Traefik.

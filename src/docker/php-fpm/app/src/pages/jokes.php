@@ -6,6 +6,7 @@ $errors = [];
 $jokes = [];
 $serviceDown = false;
 
+no_cache();
 [$manager, $ns] = mongo_jokes_collection();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -19,6 +20,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (mb_strlen($author) > 50) {
         $errors[] = "Le pseudo fait 50 caractères maximum.";
+    }
+    // Toujours vérifié (le défi est à usage unique) : une nouvelle image est
+    // proposée à chaque nouvel affichage du formulaire.
+    $captchaError = captcha_check($_POST['captcha_key'] ?? '', $_POST['captcha_response'] ?? '');
+    if ($captchaError !== null) {
+        $errors[] = $captchaError;
     }
 
     if (!$errors) {
@@ -92,4 +99,7 @@ render('jokes', [
     'jokes' => $jokes,
     'errors' => $errors,
     'serviceDown' => $serviceDown,
+    'captcha' => captcha_new(),
+    // Saisie conservée après une erreur (captcha mal recopié...).
+    'old' => $errors ? array_map(static fn ($v) => is_string($v) ? $v : '', $_POST) : [],
 ]);

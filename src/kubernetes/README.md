@@ -105,7 +105,7 @@ Tout le trafic entre pods est chiffré et authentifié par **Linkerd** (namespac
 
 ## Entry Point, Frontal cache, OIDC, Mail (Alain)
 
-Chaîne de requêtes : `Apache LB (alb) -> Varnish (vrn) -> nginx-lb / apache` pour le site, et `Apache LB -> Squid (sqd) -> Keycloak (kclk) / captcha` pour `/auth` et `/captcha`. Postfix (`post`) relaie tout le courrier vers MailHog (`mailhog`). Tous s'appellent par leur nom `*.riz-goler.fr` (zone BIND), ClusterIP figées `10.43.100.10` à `.16`.
+Chaîne de requêtes : `Apache LB (alb) -> Varnish (vrn) -> nginx-lb / apache` pour le site, et `Apache LB -> Squid (sqd) -> Keycloak (kclk) / captcha` pour `/auth` et `/captcha`. Les formulaires de blagues et de memes exigent un captcha : php-fpm appelle directement `captcha.riz-goler.fr:8000` (variable `CAPTCHA_URL`) pour obtenir l'image (relayée en data URI) puis vérifier la réponse ; ces pages sont envoyées en `Cache-Control: no-store` pour que Varnish ne partage pas un même défi. Postfix (`post`) relaie tout le courrier vers MailHog (`mailhog`). Tous s'appellent par leur nom `*.riz-goler.fr` (zone BIND), ClusterIP figées `10.43.100.10` à `.16`.
 
 Depuis les postes : `https://alb.riz-goler.fr/` (point d'entrée, `/auth` Keycloak, `/captcha`) et `https://mhg.riz-goler.fr/` (interface MailHog), via des Ingress Traefik en HTTPS (StepCA). Les ClusterIP portent les noms `apache-lb` et `mailhog`. Plus de `NodePort` : test sans DNS par `kubectl -n entry-point port-forward svc/apache-lb 18080:80`. Configurer le DNS d'un poste : [docs/acces-postes.md](../../docs/acces-postes.md). Les pods Varnish, Squid et Apache LB attendent (initContainer) que BIND résolve leurs backends avant de démarrer.
 

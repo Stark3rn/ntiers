@@ -13,9 +13,10 @@
 <?php endif; ?>
 
 <form method="post" action="/blagues" class="joke-form">
-  <textarea name="text" maxlength="500" placeholder="Ta meilleure blague de riz..." required></textarea>
-  <input type="text" name="author" maxlength="50" placeholder="Ton pseudo (optionnel)">
-  <button type="submit">Envoyer</button>
+  <textarea name="text" maxlength="500" placeholder="Ta meilleure blague de riz..." required><?= htmlspecialchars((string) ($old['text'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
+  <input type="text" name="author" maxlength="50" placeholder="Ton pseudo (optionnel)" value="<?= htmlspecialchars((string) ($old['author'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+  <?php require __DIR__ . '/captcha.php'; ?>
+  <button type="submit"<?= $captcha ? '' : ' disabled' ?>>Envoyer</button>
 </form>
 
 <ul class="jokes-list">

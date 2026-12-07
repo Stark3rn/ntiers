@@ -21,6 +21,7 @@ const MEMES_TYPES = [
 $errors = [];
 $memes = [];
 $serviceDown = false;
+no_cache();
 $memesDir = rtrim((string) env('MEMES_DIR', '/srv/static/memes'), '/');
 
 [$manager, $ns] = mongo_collection('memes');
@@ -44,6 +45,11 @@ if ($tooBig) {
     }
     if (mb_strlen($author) > 50) {
         $errors[] = 'Le pseudo fait 50 caractères maximum.';
+    }
+    // Vérifié avant toute écriture sur le NFS (défi à usage unique).
+    $captchaError = captcha_check($_POST['captcha_key'] ?? '', $_POST['captcha_response'] ?? '');
+    if ($captchaError !== null) {
+        $errors[] = $captchaError;
     }
 
     $ext = null;
@@ -123,4 +129,7 @@ render('memes', [
     'memes' => $memes,
     'errors' => $errors,
     'serviceDown' => $serviceDown,
+    'captcha' => captcha_new(),
+    // Saisie conservée après une erreur (captcha mal recopié...).
+    'old' => $errors ? array_map(static fn ($v) => is_string($v) ? $v : '', $_POST) : [],
 ]);
