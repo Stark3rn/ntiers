@@ -13,6 +13,11 @@ spec:
     metadata:
       labels:
         {{- include "kibana.selectorLabels" . | nindent 8 }}
+      {{- if .Values.dashboards }}
+      annotations:
+        # Redémarre le pod (donc réimporte) quand un dashboard change.
+        checksum/dashboards: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+      {{- end }}
     spec:
       initContainers:
         - name: es-setup
@@ -62,9 +67,10 @@ spec:
             periodSeconds: 10
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-        {{- if .Values.dataViews }}
-        # Crée (ou met à jour, ids fixes) les data views une fois Kibana prêt,
-        # puis reste en veille : rien à cliquer après une réinstallation.
+        {{- if or .Values.dataViews .Values.dashboards }}
+        # Crée (ou met à jour, ids fixes) les data views puis importe les
+        # dashboards une fois Kibana prêt, puis reste en veille : rien à
+        # cliquer après une réinstallation.
         - name: data-views
           image: {{ .Values.setup.image }}
           env:
@@ -82,8 +88,26 @@ spec:
                 -d {{ dict "override" true "data_view" (dict "id" .id "name" .name "title" .pattern "timeFieldName" "@timestamp") | toJson | squote }} \
                 && echo "data view {{ .name }} : OK" || echo "data view {{ .name }} : ÉCHEC"
               {{- end }}
+              {{- range .Values.dashboards }}
+              # overwrite=true : ids fixes, un réimport remplace la version précédente.
+              R=$(curl -s -u "elastic:$ELASTIC_PASSWORD" -H 'kbn-xsrf: true' \
+                -X POST "$K/api/saved_objects/_import?overwrite=true" \
+                -F file=@/dashboards/{{ . }}.ndjson)
+              echo "$R" | grep -q '"success":true' \
+                && echo "dashboard {{ . }} : OK" || echo "dashboard {{ . }} : ÉCHEC $R"
+              {{- end }}
               exec sleep infinity
           resources:
             requests: { cpu: 5m, memory: 16Mi }
             limits: { memory: 32Mi }
+          {{- if .Values.dashboards }}
+          volumeMounts:
+            - { name: dashboards, mountPath: /dashboards, readOnly: true }
+          {{- end }}
         {{- end }}
+      {{- if .Values.dashboards }}
+      volumes:
+        - name: dashboards
+          configMap:
+            name: {{ include "kibana.fullname" . }}-dashboards
+      {{- end }}

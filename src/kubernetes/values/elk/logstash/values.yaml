@@ -34,6 +34,34 @@ indexTemplates:
             properties:
               labels: { type: object, dynamic: false }
               annotations: { type: object, enabled: false }
+  # Alertes Wazuh : champs du dashboard Kibana "Wazuh" déclarés d'avance (même
+  # forme que le mapping dynamique : text + sous-champ .keyword), pour que les
+  # panneaux marchent même avant la première alerte MITRE, etc.
+  riz-wazuh:
+    index_patterns: ["riz-wazuh-*"]
+    template:
+      settings:
+        number_of_replicas: 0
+        index.mapping.total_fields.limit: 5000
+      mappings:
+        properties:
+          location: &kw { type: text, fields: { keyword: { type: keyword, ignore_above: 256 } } }
+          rule:
+            properties:
+              id: *kw
+              level: { type: long }
+              description: *kw
+              groups: *kw
+              mitre:
+                properties:
+                  id: *kw
+                  tactic: *kw
+                  technique: *kw
+          agent:
+            properties:
+              id: *kw
+              name: *kw
+              ip: *kw
   riz-trivy:
     index_patterns: ["riz-trivy-*"]
     template:
