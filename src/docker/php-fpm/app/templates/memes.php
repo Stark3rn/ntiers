@@ -13,10 +13,11 @@
 <?php endif; ?>
 
 <form method="post" action="/memes" enctype="multipart/form-data" class="joke-form">
-  <input type="text" name="title" maxlength="100" placeholder="Titre du meme" required>
+  <input type="text" name="title" maxlength="100" placeholder="Titre du meme" value="<?= htmlspecialchars((string) ($old['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" required>
   <input type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" required>
-  <input type="text" name="author" maxlength="50" placeholder="Ton pseudo (optionnel)">
-  <button type="submit">Poster</button>
+  <input type="text" name="author" maxlength="50" placeholder="Ton pseudo (optionnel)" value="<?= htmlspecialchars((string) ($old['author'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+  <?php require __DIR__ . '/captcha.php'; ?>
+  <button type="submit"<?= $captcha ? '' : ' disabled' ?>>Poster</button>
 </form>
 
 <ul class="memes-grid">

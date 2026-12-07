@@ -180,6 +180,24 @@ main {
   font-family: inherit;
 }
 
+.captcha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.captcha img {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.joke-form button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 footer {
   text-align: center;
   padding: 1.5rem;

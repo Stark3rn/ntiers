@@ -1,3 +1,5 @@
+# 1 seul réplica : les défis sont stockés dans un SQLite local au pod (une
+# vérification envoyée à un autre réplica échouerait).
 replicaCount: 1
 
 service:
